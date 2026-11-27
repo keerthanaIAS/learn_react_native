@@ -13,6 +13,7 @@ import * as Sentry from '@sentry/react-native';
 import './config/reactotron';
 import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
+import * as Linking from 'expo-linking';
 
 Sentry.init({
   dsn: 'https://382f841f341f3c09b3ec0267aed3dcfc@o4512456913715200.ingest.us.sentry.io/4512456913911808',
@@ -76,8 +77,24 @@ export default function RootLayout() {
         }
       }
     );
+    // URL deep link — cold start (app was closed)
+    Linking.getInitialURL().then((url) => {
+      if (url) {
+        console.log('[DeepLink] Cold start:', url);
+        // Expo Router auto-navigates — no manual router.push needed
+      }
+    });
 
-    return () => subscription.remove();
+    // URL deep link — warm start (app was open)
+    const urlSub = Linking.addEventListener('url', ({ url }) => {
+      console.log('[DeepLink] Warm start:', url);
+      // Expo Router auto-navigates — no manual router.push needed
+    });
+
+    return () => {
+      subscription.remove();
+      urlSub.remove();
+    };
   }, []);
 
   return (

@@ -212,6 +212,42 @@ const categories: {
         }
       ],
     },
+    {
+      title: 'One-Time Permission Test',
+      items: [
+        {
+          title: 'Permission Test',
+          subtitle: 'Test "Allow once" permission',
+          icon: 'lock-closed-outline',
+          route: '/onetime-permission-test',
+          color: '#FF9800',
+        },
+      ],
+    },
+    {
+      title: 'SIM Identifier SMS Test',
+      items: [
+        {
+          title: 'SMS Demo',
+          subtitle: 'Open native SMS app',
+          icon: 'chatbubble-ellipses-outline',
+          route: '/sms-demo',
+          color: '#16A34A',
+        }
+      ],
+    },
+    {
+      title: 'AppState Demo',
+      items: [
+        {
+          title: 'AppState Demo',
+          subtitle: 'Detect app state changes',
+          icon: 'phone-portrait-outline',
+          route: '/appstate-demo',
+          color: '#3B82F6',
+        }
+      ],
+    }
     // {
     //   title: 'Notification Testing',
     //   items: [
@@ -244,7 +280,7 @@ export default function HomeScreen() {
   return (
     <ScreenBackground>
       <ScrollView
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator={true}
         contentContainerStyle={styles.scrollContent}
       >
         <Text style={styles.heading}>Student Management</Text>
