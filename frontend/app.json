@@ -93,7 +93,8 @@
       ],
       "expo-sharing",
       "@sentry/react-native",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

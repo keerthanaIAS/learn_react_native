@@ -209,36 +209,21 @@ const categories: {
           icon: 'bug-outline',
           route: '/sentry-user-test',
           color: '#E53935',
-        }
-      ],
-    },
-    {
-      title: 'One-Time Permission Test',
-      items: [
+        },
         {
-          title: 'Permission Test',
+          title: 'One-Time Permission Test',
           subtitle: 'Test "Allow once" permission',
           icon: 'lock-closed-outline',
           route: '/onetime-permission-test',
           color: '#FF9800',
         },
-      ],
-    },
-    {
-      title: 'SIM Identifier SMS Test',
-      items: [
         {
           title: 'SMS Demo',
           subtitle: 'Open native SMS app',
           icon: 'chatbubble-ellipses-outline',
           route: '/sms-demo',
           color: '#16A34A',
-        }
-      ],
-    },
-    {
-      title: 'AppState Demo',
-      items: [
+        },
         {
           title: 'AppState Demo',
           subtitle: 'Detect app state changes',
@@ -247,7 +232,19 @@ const categories: {
           color: '#3B82F6',
         }
       ],
-    }
+    },
+    {
+      title: 'Payment Testing',
+      items: [
+        {
+          title: 'Razorpay Payment',
+          subtitle: 'Test payment gateway',
+          icon: 'card-outline',
+          route: '/payment',
+          color: '#208AEF',
+        },
+      ],
+    },
     // {
     //   title: 'Notification Testing',
     //   items: [

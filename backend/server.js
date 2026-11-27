@@ -7,7 +7,20 @@ const multer = require('multer');
 const { Expo } = require('expo-server-sdk');
 const expo = new Expo();
 
+require('dotenv').config();
+
+const Razorpay = require('razorpay');
+const crypto = require('crypto');
+
 const app = express();
+
+const razorpay = new Razorpay({
+    key_id: process.env.RAZORPAY_KEY_ID,
+    key_secret: process.env.RAZORPAY_KEY_SECRET
+});
+
+// Temporary payment order storage
+const paymentOrders = new Map();
 
 app.use(cors());
 app.use(express.json());
@@ -463,6 +476,141 @@ app.post('/upload', upload.single('file'), (req, res) => {
     }
 });
 
+// CREATE RAZORPAY ORDER
+app.post('/create-payment-order', async (req, res) => {
+    try {
+        const amount = 50000; // ₹500 in paise
+
+        const order = await razorpay.orders.create({
+            amount,
+            currency: 'INR',
+            receipt: `receipt_${Date.now()}`
+        });
+
+        paymentOrders.set(order.id, {
+            orderId: order.id,
+            amount: order.amount,
+            currency: order.currency,
+            status: 'created'
+        });
+
+        res.status(201).json({
+            success: true,
+            orderId: order.id,
+            amount: order.amount,
+            currency: order.currency,
+            keyId: process.env.RAZORPAY_KEY_ID
+        });
+
+    } catch (error) {
+        console.error('Razorpay order creation error:', error);
+
+        res.status(500).json({
+            success: false,
+            message: 'Unable to create payment order'
+        });
+    }
+});
+
+// VERIFY RAZORPAY PAYMENT
+app.post('/verify-payment', async (req, res) => {
+    try {
+        const {
+            razorpay_order_id,
+            razorpay_payment_id,
+            razorpay_signature
+        } = req.body;
+
+        if (
+            !razorpay_order_id ||
+            !razorpay_payment_id ||
+            !razorpay_signature
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: 'Payment verification details are required'
+            });
+        }
+        console.log('[verify-payment] Received:', {
+            orderId: razorpay_order_id,
+            paymentId: razorpay_payment_id,
+            hasSignature: Boolean(razorpay_signature)
+        });
+
+        // Retrieve the original order from backend memory.
+        const savedOrder = paymentOrders.get(razorpay_order_id);
+
+        if (!savedOrder) {
+            return res.status(404).json({
+                success: false,
+                message: 'Order not found'
+            });
+        }
+
+        // Generate the expected signature on the backend.
+        const expectedSignature = crypto
+            .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+            .update(`${savedOrder.orderId}|${razorpay_payment_id}`)
+            .digest('hex');
+
+        const expectedBuffer = Buffer.from(expectedSignature, 'hex');
+        const receivedBuffer = Buffer.from(razorpay_signature, 'hex');
+
+        const signatureIsValid =
+            expectedBuffer.length === receivedBuffer.length &&
+            crypto.timingSafeEqual(expectedBuffer, receivedBuffer);
+
+        if (!signatureIsValid) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid payment signature'
+            });
+        }
+
+        // Confirm the payment details directly with Razorpay.
+        const payment = await razorpay.payments.fetch(
+            razorpay_payment_id
+        );
+
+        if (
+            payment.order_id !== savedOrder.orderId ||
+            payment.amount !== savedOrder.amount ||
+            payment.currency !== savedOrder.currency
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: 'Payment details do not match the order'
+            });
+        }
+
+        savedOrder.status = payment.status;
+        savedOrder.paymentId = razorpay_payment_id;
+
+        if (payment.status !== 'captured') {
+            return res.json({
+                success: true,
+                verified: true,
+                status: payment.status,
+                message: 'Payment verified but not yet captured'
+            });
+        }
+
+        return res.json({
+            success: true,
+            verified: true,
+            status: 'captured',
+            message: 'Payment successful'
+        });
+
+    } catch (error) {
+        console.error('Payment verification error:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Payment verification failed'
+        });
+    }
+});
 
 const PORT = 3000;
 
