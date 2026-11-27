@@ -1,0 +1,2 @@
+Hello from original file
+Updated through symbolic link

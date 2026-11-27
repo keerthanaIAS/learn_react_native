@@ -245,6 +245,18 @@ const categories: {
         },
       ],
     },
+    {
+      title: 'Socket.IO Demo',
+      items: [
+        {
+          title: 'Socket.IO Demo',
+          subtitle: 'Real-time server messages',
+          icon: 'radio-outline',
+          route: '/socket-demo',
+          color: '#00BCD4',
+        },
+      ],
+    },
     // {
     //   title: 'Notification Testing',
     //   items: [

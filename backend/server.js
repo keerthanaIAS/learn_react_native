@@ -11,8 +11,26 @@ require('dotenv').config();
 
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
+const http = require('http');
+const { Server } = require('socket.io');
 
 const app = express();
+
+const server = http.createServer(app);
+
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+  },
+});
+
+io.on('connection', (socket) => {
+  console.log('Client connected:', socket.id);
+
+  socket.on('disconnect', () => {
+    console.log('Client disconnected:', socket.id);
+  });
+});
 
 const razorpay = new Razorpay({
     key_id: process.env.RAZORPAY_KEY_ID,
@@ -612,8 +630,19 @@ app.post('/verify-payment', async (req, res) => {
     }
 });
 
+app.post('/send-socket-message', (req, res) => {
+  const message = req.body.message || 'Hello from server!';
+
+  io.emit('server-message', message);
+
+  res.json({
+    success: true,
+    message: 'Message sent through Socket.IO',
+  });
+});
+
 const PORT = 3000;
 
-app.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running at ${PORT}`);
 });

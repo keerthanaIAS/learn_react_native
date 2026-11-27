@@ -553,3 +553,36 @@ Application
 eas-cli
 Redirects to
 localhost:59232
+
+
+###### Symblic Link:
+keerthana@Keerthanas-MacBook-Air frontend % mkdir symlink-demo
+cd symlink-demo
+keerthana@Keerthanas-MacBook-Air symlink-demo % mkdir original
+echo "Hello from original file" > original/message.txt
+keerthana@Keerthanas-MacBook-Air symlink-demo % ln -s original shared
+keerthana@Keerthanas-MacBook-Air symlink-demo % ls -l
+total 0
+drwxr-xr-x@ 3 keerthana  staff  96 Nov 27 17:00 original
+lrwxr-xr-x@ 1 keerthana  staff   8 Nov 27 17:00 shared -> original
+keerthana@Keerthanas-MacBook-Air symlink-demo % cat shared/message.txt
+Hello from original file
+keerthana@Keerthanas-MacBook-Air symlink-demo % echo "Updated through symbolic link" >> shared/message.txt
+keerthana@Keerthanas-MacBook-Air symlink-demo % cat original/message.txt
+Hello from original file
+Updated through symbolic link
+keerthana@Keerthanas-MacBook-Air symlink-demo % rm shared
+keerthana@Keerthanas-MacBook-Air symlink-demo % ls -l
+readlink shared
+total 0
+drwxr-xr-x@ 3 keerthana  staff  96 Nov 27 17:00 original
+keerthana@Keerthanas-MacBook-Air symlink-demo % 
+
+What happened in your demo?
+1. mkdir original – Created the actual folder.
+2. message.txt – Created a file inside the original folder.
+3. ln -s original shared – Created a symbolic link named shared pointing to original.
+4. cat shared/message.txt – Read the original file through the link.
+5. echo ... >> shared/message.txt – Modified the original file through the link.
+6. cat original/message.txt – Confirmed that the original file was modified.
+
