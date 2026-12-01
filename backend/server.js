@@ -13,6 +13,7 @@ const Razorpay = require('razorpay');
 const crypto = require('crypto');
 const http = require('http');
 const { Server } = require('socket.io');
+const setupWebRTC = require('./webrtc-signaling');
 
 const app = express();
 
@@ -24,13 +25,15 @@ const io = new Server(server, {
   },
 });
 
-io.on('connection', (socket) => {
-  console.log('Client connected:', socket.id);
+setupWebRTC(io);
 
-  socket.on('disconnect', () => {
-    console.log('Client disconnected:', socket.id);
-  });
-});
+// io.on('connection', (socket) => {
+//   console.log('Client connected:', socket.id);
+
+//   socket.on('disconnect', () => {
+//     console.log('Client disconnected:', socket.id);
+//   });
+// });
 
 const razorpay = new Razorpay({
     key_id: process.env.RAZORPAY_KEY_ID,

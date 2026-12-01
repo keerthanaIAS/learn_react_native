@@ -257,6 +257,18 @@ const categories: {
         },
       ],
     },
+    {
+      title: 'WebRTC Demo',
+      items: [
+        {
+          title: 'WebRTC Demo',
+          subtitle: 'WebRTC Video Call',
+          icon: 'videocam',
+          route: '/webrtc-demo',
+          color: '#011012',
+        },
+      ]
+    }
     // {
     //   title: 'Notification Testing',
     //   items: [
