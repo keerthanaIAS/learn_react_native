@@ -230,6 +230,20 @@ const categories: {
           icon: 'phone-portrait-outline',
           route: '/appstate-demo',
           color: '#3B82F6',
+        },
+        {
+          title: 'Document Scanner',
+          subtitle: 'Scan documents and generate PDF',
+          icon: 'document-text-outline',
+          route: '/document-scanner',
+          color: '#9C27B0',
+        },
+        {
+          title: 'Document Creator',
+          subtitle: 'Create and edit documents',
+          icon: 'document-outline',
+          route: '/document-creator',
+          color: '#4CAF50',
         }
       ],
     },
