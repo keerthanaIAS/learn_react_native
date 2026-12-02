@@ -20,8 +20,6 @@ import {
 
 import { io, Socket } from 'socket.io-client';
 
-// CHANGE THIS to your Mac's LAN IP address.
-// Example: http://192.168.1.10:3000
 const SERVER_URL = 'https://steersman-proven-vacancy.ngrok-free.dev';
 
 const ICE_SERVERS = {
@@ -55,25 +53,30 @@ const ICE_SERVERS = {
 export default function WebRTCDemo() {
     const [roomId, setRoomId] = useState('student101');
     const [localStream, setLocalStream] = useState<any>(null);
-    const [remoteStream, setRemoteStream] = useState<any>(null);
+    const [remoteStreams, setRemoteStreams] = useState<any[]>([]);
     const [status, setStatus] = useState('Not connected');
     const [isMuted, setIsMuted] = useState(false);
+    const [debugLogs, setDebugLogs] = useState<string[]>([]);
 
     const socketRef = useRef<Socket | null>(null);
-    const peerRef = useRef<any>(null);
     const localStreamRef = useRef<any>(null);
-    const candidateQueue = useRef<any[]>([]);
-    const [debugLogs, setDebugLogs] = useState<string[]>([]);
+
+    const [isCameraOff, setIsCameraOff] = useState(false);
+    const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+
+    const [chatInput, setChatInput] = useState('');
+    const [chatMessages, setChatMessages] = useState<any[]>([]);
+    const [raisedHands, setRaisedHands] = useState<string[]>([]);
+
+    // One peer connection and candidate queue per remote user
+    const peerConnections = useRef<Map<string, any>>(new Map());
+    const candidateQueues = useRef<Map<string, any[]>>(new Map());
 
     const addLog = (message: string) => {
         const log = `${new Date().toLocaleTimeString()} - ${message}`;
-
         console.log(log);
-
         setDebugLogs(prev => [...prev.slice(-49), log]);
     };
-
-
 
     const requestAVPermissions = async () => {
         if (Platform.OS !== 'android') return true;
@@ -160,76 +163,136 @@ export default function WebRTCDemo() {
             setLocalStream(stream);
             setStatus('Camera and microphone ready');
         } catch (error) {
-            addLog(`Media permission/capture error: ${String(error)}`);
-            setStatus('Unable to access camera or microphone');
+            addLog(`Camera error: ${String(error)}`);
         }
     };
 
-    // 2. Create peer connection
-    const createPeerConnection = () => {
-        if (peerRef.current) {
-            return peerRef.current;
+    // Remove one participant's connection and stream
+    const removePeer = (userId: string) => {
+        const peer = peerConnections.current.get(userId);
+
+        if (peer) {
+            peer.onicecandidate = null;
+            peer.ontrack = null;
+            peer.close();
         }
+
+        peerConnections.current.delete(userId);
+        candidateQueues.current.delete(userId);
+
+        setRemoteStreams(prev =>
+            prev.filter(item => item.userId !== userId)
+        );
+
+        addLog(`Removed participant: ${userId}`);
+    };
+
+    // Create a separate connection for each participant
+    const createPeerConnection = (userId: string) => {
+        const existing = peerConnections.current.get(userId);
+
+        if (existing) return existing;
 
         const peer = new RTCPeerConnection(ICE_SERVERS);
 
         peer.oniceconnectionstatechange = () => {
-            addLog(`ICE STATE: ${peer.iceConnectionState}`);
+            addLog(`${userId} ICE: ${peer.iceConnectionState}`);
         };
 
-        peer.onicegatheringstatechange = () => {
-            addLog(`ICE GATHERING STATE: ${peer.iceGatheringState}`);
+        peer.onconnectionstatechange = () => {
+            addLog(`${userId} connection: ${peer.connectionState}`);
+
+            if (
+                peer.connectionState === 'failed' ||
+                peer.connectionState === 'closed'
+            ) {
+                removePeer(userId);
+            }
         };
 
         peer.onicecandidate = (event: any) => {
             if (event.candidate) {
-                addLog(`LOCAL ICE CANDIDATE: ${event.candidate.candidate}`);
-
                 socketRef.current?.emit('ice-candidate', {
                     roomId,
+                    targetId: userId,
                     candidate: event.candidate.toJSON(),
                 });
             }
         };
 
         peer.ontrack = (event: any) => {
-            addLog(`REMOTE TRACK RECEIVED: ${event.track.kind} - ${event.track.readyState}`);
-            if (event.streams && event.streams[0]) {
-                setRemoteStream(event.streams[0]);
+            const stream = event.streams?.[0];
+
+            if (stream) {
+                setRemoteStreams(prev => {
+                    const exists = prev.some(
+                        item => item.userId === userId
+                    );
+
+                    if (exists) {
+                        return prev.map(item =>
+                            item.userId === userId
+                                ? { userId, stream }
+                                : item
+                        );
+                    }
+
+                    return [...prev, { userId, stream }];
+                });
+                // setSelectedUserId(current =>
+                //     current === userId ? null : current
+                // );
+
+                addLog(`Remote stream received from ${userId}`);
             }
         };
 
-        // Connection status
-        peer.onconnectionstatechange = () => {
-            addLog(`PEER STATE: ${peer.connectionState}`);
-            setStatus(`Connection: ${peer.connectionState}`);
-        };
-
-        // Add local audio and video tracks
         if (localStreamRef.current) {
             localStreamRef.current.getTracks().forEach((track: any) => {
                 peer.addTrack(track, localStreamRef.current);
             });
         }
 
-        peerRef.current = peer;
+        peerConnections.current.set(userId, peer);
+        if (!candidateQueues.current.has(userId)) {
+            candidateQueues.current.set(userId, []);
+        }
 
         return peer;
     };
 
-    // Process candidates received before remote description
-    const processQueuedCandidates = async (peer: any) => {
-        addLog(`Processing ${candidateQueue.current.length} queued ICE candidates`);
-        for (const candidate of candidateQueue.current) {
-            await peer.addIceCandidate(
-                new RTCIceCandidate(candidate)
-            );
+    // Add ICE candidates received before remote description
+    const processQueuedCandidates = async (userId: string, peer: any) => {
+        const queue = candidateQueues.current.get(userId) || [];
+
+        for (const candidate of queue) {
+            await peer.addIceCandidate(new RTCIceCandidate(candidate));
         }
 
-        candidateQueue.current = [];
+        candidateQueues.current.set(userId, []);
     };
 
-    // 3. Join room and connect signaling
+    // Create offer to one existing participant
+    const createOffer = async (userId: string) => {
+        try {
+            const peer = createPeerConnection(userId);
+
+            const offer = await peer.createOffer();
+            await peer.setLocalDescription(offer);
+
+            socketRef.current?.emit('offer', {
+                roomId,
+                targetId: userId,
+                offer: peer.localDescription,
+            });
+
+            addLog(`Offer sent to ${userId}`);
+        } catch (error) {
+            addLog(`Offer error for ${userId}: ${String(error)}`);
+        }
+    };
+
+    // Connect to signaling server and join room
     const joinRoom = () => {
         if (!localStreamRef.current) {
             setStatus('Start camera first');
@@ -241,9 +304,7 @@ export default function WebRTCDemo() {
             return;
         }
 
-        if (socketRef.current?.connected) {
-            return;
-        }
+        if (socketRef.current) return;
 
         const socket = io(SERVER_URL, {
             transports: ['websocket'],
@@ -253,87 +314,113 @@ export default function WebRTCDemo() {
 
         socket.on('connect', () => {
             addLog(`Socket connected: ${socket.id}`);
-
-            setStatus('Joined room: ' + roomId);
-
             socket.emit('join-room', roomId);
+            setStatus(`Joining room: ${roomId}`);
         });
 
-        // 4. Existing user creates the offer
-        socket.on('user-joined', async () => {
-            try {
-                const peer = createPeerConnection();
+        // Receive group chat messages
+        socket.on('chat-message', (data: any) => {
+            setChatMessages(prev => [
+                ...prev.slice(-99),
+                data,
+            ]);
 
-                const offer = await peer.createOffer();
+            addLog(`New chat message from ${data.userId}`);
+        });
 
-                await peer.setLocalDescription(offer);
+        // Receive participants' hand status
+        socket.on('hand-status', ({ userId, raised }: any) => {
+            setRaisedHands(prev => {
+                if (raised) {
+                    return prev.includes(userId)
+                        ? prev
+                        : [...prev, userId];
+                }
 
-                socket.emit('offer', {
-                    roomId,
-                    offer: peer.localDescription,
-                });
+                return prev.filter(id => id !== userId);
+            });
 
-                setStatus('Call offer sent');
-            } catch (error) {
-                addLog(`Offer error: ${String(error)}`);
-                setStatus('Unable to create offer');
+            addLog(
+                raised
+                    ? `${userId} raised their hand`
+                    : `${userId} lowered their hand`
+            );
+        });
+
+        // New participant receives the existing participant IDs
+        socket.on('existing-users', async (users: string[]) => {
+            addLog(`Existing participants: ${users.length}`);
+
+            for (const userId of users) {
+                await createOffer(userId);
             }
         });
 
-        // 5. New user receives offer and creates answer
-        socket.on('offer', async (offer: any) => {
+        // Existing participants learn that someone joined
+        socket.on('user-joined', (userId: string) => {
+            addLog(`New participant joined: ${userId}`);
+            // The new participant creates offers to existing users.
+        });
+
+        // Receive an offer from a specific participant
+        socket.on('offer', async ({ from, offer }: any) => {
             try {
-                const peer = createPeerConnection();
+                addLog(`Offer received from ${from}`);
+
+                const peer = createPeerConnection(from);
 
                 await peer.setRemoteDescription(
                     new RTCSessionDescription(offer)
                 );
 
-                await processQueuedCandidates(peer);
+                await processQueuedCandidates(from, peer);
 
                 const answer = await peer.createAnswer();
-
                 await peer.setLocalDescription(answer);
 
                 socket.emit('answer', {
                     roomId,
+                    targetId: from,
                     answer: peer.localDescription,
                 });
 
-                setStatus('Answer sent');
+                addLog(`Answer sent to ${from}`);
             } catch (error) {
                 addLog(`Answer error: ${String(error)}`);
-                setStatus('Unable to answer call');
             }
         });
 
-        // 6. Offer creator receives answer
-        socket.on('answer', async (answer: any) => {
+        // Receive an answer for the offer we sent
+        socket.on('answer', async ({ from, answer }: any) => {
             try {
-                const peer = peerRef.current;
+                const peer = peerConnections.current.get(from);
 
-                if (!peer) return;
+                if (!peer) {
+                    addLog(`No peer connection found for ${from}`);
+                    return;
+                }
 
                 await peer.setRemoteDescription(
                     new RTCSessionDescription(answer)
                 );
 
-                await processQueuedCandidates(peer);
+                await processQueuedCandidates(from, peer);
 
-                setStatus('Remote answer received');
+                addLog(`Answer received from ${from}`);
             } catch (error) {
-                addLog('Answer processing error:');
+                addLog(`Answer processing error: ${String(error)}`);
             }
         });
 
-        // 7. Exchange ICE candidates
-        socket.on('ice-candidate', async (candidate: any) => {
+        // Receive ICE candidate from a specific participant
+        socket.on('ice-candidate', async ({ from, candidate }: any) => {
             try {
-                addLog('REMOTE ICE CANDIDATE RECEIVED');
-                const peer = peerRef.current;
+                const peer = peerConnections.current.get(from);
 
                 if (!peer || !peer.remoteDescription) {
-                    candidateQueue.current.push(candidate);
+                    const queue = candidateQueues.current.get(from) || [];
+                    queue.push(candidate);
+                    candidateQueues.current.set(from, queue);
                     return;
                 }
 
@@ -341,16 +428,13 @@ export default function WebRTCDemo() {
                     new RTCIceCandidate(candidate)
                 );
             } catch (error) {
-                addLog(`ICE candidate error: ${String(error)}`);
+                addLog(`ICE error from ${from}: ${String(error)}`);
             }
         });
 
-        socket.on('user-left', () => {
-            setRemoteStream(null);
-            setStatus('Other user left the room');
-            peerRef.current?.close();
-            peerRef.current = null;
-            candidateQueue.current = [];
+        socket.on('user-left', (userId: string) => {
+            removePeer(userId);
+            addLog(`Participant left: ${userId}`);
         });
 
         socket.on('connect_error', (error) => {
@@ -359,35 +443,88 @@ export default function WebRTCDemo() {
         });
     };
 
-    // 8. Mute/unmute microphone
     const toggleMute = () => {
-        const audioTrack =
-            localStreamRef.current?.getAudioTracks()[0];
+        const track = localStreamRef.current?.getAudioTracks()[0];
 
-        if (audioTrack) {
-            audioTrack.enabled = !audioTrack.enabled;
-            setIsMuted(!audioTrack.enabled);
+        if (track) {
+            track.enabled = !track.enabled;
+            setIsMuted(!track.enabled);
         }
     };
 
-    // 9. Switch front/rear camera
+    const toggleCamera = () => {
+        const track = localStreamRef.current?.getVideoTracks()[0];
+
+        if (track) {
+            track.enabled = !track.enabled;
+            setIsCameraOff(!track.enabled);
+
+            addLog(`Camera ${track.enabled ? 'ON' : 'OFF'}`);
+        }
+    };
+
+    // Send a group chat message
+    const sendChatMessage = () => {
+        const message = chatInput.trim();
+        const socket = socketRef.current;
+
+        if (!message) return;
+
+        if (!socket?.connected) {
+            addLog('Join the room before sending messages');
+            return;
+        }
+
+        socket.emit('chat-message', {
+            roomId,
+            message,
+        });
+
+        setChatInput('');
+    };
+
+    // Raise or lower your hand
+    const toggleRaiseHand = () => {
+        const socket = socketRef.current;
+
+        if (!socket?.connected || !socket.id) {
+            addLog('Join the room before raising your hand');
+            return;
+        }
+
+        const currentlyRaised = raisedHands.includes(socket.id);
+        const raised = !currentlyRaised;
+
+        socket.emit('raise-hand', {
+            roomId,
+            raised,
+        });
+
+        setRaisedHands(prev =>
+            raised
+                ? [...prev, socket.id!]
+                : prev.filter(id => id !== socket.id)
+        );
+
+        addLog(raised ? 'You raised your hand' : 'You lowered your hand');
+    };
+
     const switchCamera = () => {
-        const videoTrack =
-            localStreamRef.current?.getVideoTracks()[0];
+        const track = localStreamRef.current?.getVideoTracks()[0];
 
-        if (videoTrack) {
-            (videoTrack as any)._switchCamera();
+        if (track) {
+            (track as any)._switchCamera();
         }
     };
 
-    // 10. End call and release resources
     const endCall = () => {
-        socketRef.current?.emit('leave-room', roomId);
+        socketRef.current?.emit('leave-room');
         socketRef.current?.disconnect();
         socketRef.current = null;
 
-        peerRef.current?.close();
-        peerRef.current = null;
+        peerConnections.current.forEach(peer => peer.close());
+        peerConnections.current.clear();
+        candidateQueues.current.clear();
 
         localStreamRef.current?.getTracks().forEach(
             (track: any) => track.stop()
@@ -396,18 +533,23 @@ export default function WebRTCDemo() {
         localStreamRef.current = null;
 
         setLocalStream(null);
-        setRemoteStream(null);
+        setRemoteStreams([]);
         setIsMuted(false);
-
-        candidateQueue.current = [];
-
         setStatus('Call ended');
+        setSelectedUserId(null);
+        setIsCameraOff(false);
+        setChatMessages([]);
+        setRaisedHands([]);
+        setChatInput('');
+        addLog('Call ended and all connections closed');
     };
 
     useEffect(() => {
         return () => {
             socketRef.current?.disconnect();
-            peerRef.current?.close();
+
+            peerConnections.current.forEach(peer => peer.close());
+            peerConnections.current.clear();
 
             localStreamRef.current?.getTracks().forEach(
                 (track: any) => track.stop()
@@ -417,8 +559,7 @@ export default function WebRTCDemo() {
 
     return (
         <ScrollView contentContainerStyle={styles.container}>
-            <Text style={styles.heading}>WebRTC Video Call</Text>
-
+            <Text style={styles.heading}>WebRTC Group Call</Text>
             <Text style={styles.status}>{status}</Text>
 
             <TextInput
@@ -445,20 +586,146 @@ export default function WebRTCDemo() {
                 )}
             </View>
 
-            <Text style={styles.label}>Remote User</Text>
+            <Text style={styles.label}>
+                Remote Participants ({remoteStreams.length})
+            </Text>
 
-            <View style={styles.videoContainer}>
-                {remoteStream ? (
-                    <RTCView
-                        streamURL={remoteStream.toURL()}
-                        style={styles.video}
-                        objectFit="cover"
-                    />
-                ) : (
-                    <Text style={styles.placeholder}>
-                        Waiting for another user...
-                    </Text>
+            {/* Selected participant - large video */}
+            {selectedUserId && remoteStreams.some(
+                item => item.userId === selectedUserId
+            ) && (
+                    <View style={styles.selectedVideoContainer}>
+                        <RTCView
+                            streamURL={
+                                remoteStreams.find(
+                                    item => item.userId === selectedUserId
+                                ).stream.toURL()
+                            }
+                            style={styles.video}
+                            objectFit="cover"
+                        />
+
+                        <Text style={styles.participantName}>
+                            {selectedUserId}
+                        </Text>
+
+                        <Pressable
+                            style={styles.backToGridButton}
+                            onPress={() => setSelectedUserId(null)}
+                        >
+                            <Text style={styles.buttonText}>Back to Grid</Text>
+                        </Pressable>
+                    </View>
                 )}
+
+            {/* Other participants */}
+            <View style={styles.remoteGrid}>
+                {remoteStreams
+                    .filter(item => item.userId !== selectedUserId)
+                    .map(item => (
+                        <Pressable
+                            key={item.userId}
+                            style={styles.remoteCard}
+                            onPress={() => setSelectedUserId(item.userId)}
+                        >
+                            <RTCView
+                                streamURL={item.stream.toURL()}
+                                style={styles.video}
+                                objectFit="cover"
+                            />
+
+                            <Text style={styles.participantName}>
+                                {item.userId}
+                            </Text>
+
+                            <Text style={styles.selectHint}>
+                                Tap to enlarge
+                            </Text>
+                        </Pressable>
+                    ))}
+            </View>
+
+            {remoteStreams.length === 0 && (
+                <Text style={styles.placeholder}>
+                    Waiting for participants...
+                </Text>
+            )}
+
+            {/* Raise Hand */}
+            <Pressable
+                style={[
+                    styles.button,
+                    raisedHands.includes(socketRef.current?.id || '')
+                        ? styles.handRaisedButton
+                        : null,
+                ]}
+                onPress={toggleRaiseHand}
+            >
+                <Text style={styles.buttonText}>
+                    {raisedHands.includes(socketRef.current?.id || '')
+                        ? '✋ Lower Hand'
+                        : '✋ Raise Hand'}
+                </Text>
+            </Pressable>
+
+            <Text style={styles.label}>
+                Raised Hands ({raisedHands.length})
+            </Text>
+
+            {raisedHands.map(userId => (
+                <Text key={userId} style={styles.handText}>
+                    ✋ {userId}
+                </Text>
+            ))}
+
+            {/* Group Chat */}
+            <Text style={styles.label}>Group Chat</Text>
+
+            <View style={styles.chatContainer}>
+                <ScrollView style={styles.chatMessages}>
+                    {chatMessages.map((item, index) => (
+                        <View key={item.id || index} style={styles.messageCard}>
+                            <Text style={styles.messageSender}>
+                                {item.userId === socketRef.current?.id
+                                    ? 'You'
+                                    : item.userId}
+                            </Text>
+
+                            <Text style={styles.messageText}>
+                                {item.message}
+                            </Text>
+
+                            <Text style={styles.messageTime}>
+                                {item.time
+                                    ? new Date(item.time).toLocaleTimeString()
+                                    : ''}
+                            </Text>
+                        </View>
+                    ))}
+
+                    {chatMessages.length === 0 && (
+                        <Text style={styles.placeholder}>
+                            No messages yet
+                        </Text>
+                    )}
+                </ScrollView>
+
+                <View style={styles.chatInputRow}>
+                    <TextInput
+                        style={styles.chatInput}
+                        value={chatInput}
+                        onChangeText={setChatInput}
+                        placeholder="Type a message..."
+                        multiline
+                    />
+
+                    <Pressable
+                        style={styles.sendButton}
+                        onPress={sendChatMessage}
+                    >
+                        <Text style={styles.buttonText}>Send</Text>
+                    </Pressable>
+                </View>
             </View>
 
             <Pressable style={styles.button} onPress={startCamera}>
@@ -467,6 +734,16 @@ export default function WebRTCDemo() {
 
             <Pressable style={styles.button} onPress={joinRoom}>
                 <Text style={styles.buttonText}>Join Room</Text>
+            </Pressable>
+
+            <Pressable
+                style={styles.button}
+                onPress={toggleCamera}
+                disabled={!localStream}
+            >
+                <Text style={styles.buttonText}>
+                    {isCameraOff ? 'Turn Camera ON' : 'Turn Camera OFF'}
+                </Text>
             </Pressable>
 
             <Pressable style={styles.button} onPress={toggleMute}>
@@ -485,16 +762,15 @@ export default function WebRTCDemo() {
             >
                 <Text style={styles.buttonText}>End Call</Text>
             </Pressable>
+
             <Text style={styles.label}>WebRTC Debug Logs</Text>
 
             {debugLogs.map((log, index) => (
-                <Text
-                    key={index}
-                    style={{ color: '#111', fontSize: 12, marginBottom: 5 }}
-                >
+                <Text key={index} style={styles.logText}>
                     {log}
                 </Text>
             ))}
+
             <Pressable onPress={() => setDebugLogs([])}>
                 <Text style={styles.buttonText}>Clear Logs</Text>
             </Pressable>
@@ -536,12 +812,38 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
     },
+    remoteGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 10,
+    },
+    remoteCard: {
+        width: '48%',
+        height: 180,
+        backgroundColor: '#222',
+        borderRadius: 10,
+        overflow: 'hidden',
+    },
     video: {
         width: '100%',
         height: '100%',
     },
-    placeholder: {
+    participantName: {
+        position: 'absolute',
+        bottom: 5,
+        left: 5,
         color: '#fff',
+        backgroundColor: '#0009',
+        padding: 4,
+    },
+    placeholder: {
+        color: '#888',
+        textAlign: 'center',
+    },
+    logText: {
+        color: '#111',
+        fontSize: 12,
+        marginBottom: 5,
     },
     button: {
         backgroundColor: '#2563eb',
@@ -556,4 +858,97 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontWeight: 'bold',
     },
+    selectedVideoContainer: {
+        height: 300,
+        backgroundColor: '#222',
+        borderRadius: 10,
+        overflow: 'hidden',
+        position: 'relative',
+    },
+
+    backToGridButton: {
+        position: 'absolute',
+        top: 10,
+        right: 10,
+        backgroundColor: '#2563eb',
+        padding: 8,
+        borderRadius: 6,
+    },
+
+    selectHint: {
+        position: 'absolute',
+        bottom: 5,
+        right: 5,
+        color: '#fff',
+        backgroundColor: '#0009',
+        padding: 4,
+        fontSize: 11,
+    },
+    handRaisedButton: {
+        backgroundColor: '#d97706',
+    },
+
+    handText: {
+        color: '#d97706',
+        fontWeight: 'bold',
+        padding: 5,
+    },
+
+    chatContainer: {
+        borderWidth: 1,
+        borderColor: '#ddd',
+        borderRadius: 10,
+        padding: 10,
+        minHeight: 250,
+    },
+
+    chatMessages: {
+        maxHeight: 220,
+    },
+
+    messageCard: {
+        backgroundColor: '#f1f5f9',
+        padding: 10,
+        borderRadius: 8,
+        marginBottom: 8,
+    },
+
+    messageSender: {
+        fontWeight: 'bold',
+        color: '#2563eb',
+    },
+
+    messageText: {
+        color: '#111',
+        marginTop: 4,
+    },
+
+    messageTime: {
+        color: '#777',
+        fontSize: 10,
+        textAlign: 'right',
+    },
+
+    chatInputRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: 10,
+    },
+
+    chatInput: {
+        flex: 1,
+        borderWidth: 1,
+        borderColor: '#ccc',
+        borderRadius: 8,
+        padding: 10,
+        maxHeight: 90,
+    },
+
+    sendButton: {
+        backgroundColor: '#2563eb',
+        padding: 12,
+        borderRadius: 8,
+    },
 });
+
