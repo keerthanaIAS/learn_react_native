@@ -288,6 +288,13 @@ const categories: {
           route: '/webrtc-demo',
           color: '#011012',
         },
+        {
+          title: 'WebRTC Native Recorder',
+          subtitle: 'Kotlin AudioRecord (No Package)',
+          icon: 'mic-outline',
+          route: '/webrtc-native-recorder',
+          color: '#dc2626',
+        },
       ]
     }
     // {
