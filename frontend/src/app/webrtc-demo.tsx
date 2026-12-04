@@ -20,6 +20,14 @@ import {
 
 import { io, Socket } from 'socket.io-client';
 
+import WebrtcCallRecorder from 'react-native-webrtc-call-recorder';
+
+import * as FileSystem from 'expo-file-system/legacy';
+
+import RecordScreen, {
+    RecordingResult,
+} from 'react-native-record-screen-extended';
+
 const SERVER_URL = 'https://steersman-proven-vacancy.ngrok-free.dev';
 
 const ICE_SERVERS = {
@@ -67,6 +75,15 @@ export default function WebRTCDemo() {
     const [chatInput, setChatInput] = useState('');
     const [chatMessages, setChatMessages] = useState<any[]>([]);
     const [raisedHands, setRaisedHands] = useState<string[]>([]);
+
+    const [isRecording, setIsRecording] = useState(false);
+    const [recordingPath, setRecordingPath] = useState<any>('');
+    const [recordingDuration, setRecordingDuration] = useState(0);
+    const recordingTimerRef = useRef<any>(null);
+
+    const [isVideoRecording, setIsVideoRecording] = useState(false);
+
+    const [videoRecordingPath, setVideoRecordingPath] = useState('');
 
     // One peer connection and candidate queue per remote user
     const peerConnections = useRef<Map<string, any>>(new Map());
@@ -223,28 +240,23 @@ export default function WebRTCDemo() {
         peer.ontrack = (event: any) => {
             const stream = event.streams?.[0];
 
-            if (stream) {
-                setRemoteStreams(prev => {
-                    const exists = prev.some(
-                        item => item.userId === userId
+            if (!stream) return;
+
+            setRemoteStreams(prev => {
+                const exists = prev.some(item => item.userId === userId);
+
+                if (exists) {
+                    return prev.map(item =>
+                        item.userId === userId
+                            ? { userId, stream }
+                            : item
                     );
+                }
 
-                    if (exists) {
-                        return prev.map(item =>
-                            item.userId === userId
-                                ? { userId, stream }
-                                : item
-                        );
-                    }
+                return [...prev, { userId, stream }];
+            });
 
-                    return [...prev, { userId, stream }];
-                });
-                // setSelectedUserId(current =>
-                //     current === userId ? null : current
-                // );
-
-                addLog(`Remote stream received from ${userId}`);
-            }
+            addLog(`Remote stream received from ${userId}`);
         };
 
         if (localStreamRef.current) {
@@ -517,7 +529,209 @@ export default function WebRTCDemo() {
         }
     };
 
+    // Start recording
+    const startRecording = async () => {
+        try {
+            // 1. Register local audio track
+            const localAudioTrack = localStreamRef.current?.getAudioTracks()[0];
+            if (localAudioTrack) {
+                await WebrtcCallRecorder.registerAudioTrack(localAudioTrack.id, true);
+            }
+
+            // 2. Register all remote participant audio tracks
+            // Note: Here we iterate through remoteStreams, but the recorder's API may need you to ensure tracks have been added to the stream.
+            // If the library does not automatically handle multiple remote tracks, you may need to call registerAudioTrack for each remote stream.
+            // For simplicity, let's assume it supports mixing. If not, you may need to select one primary remote participant to record.
+            for (const item of remoteStreams) {
+                const remoteAudioTrack = item.stream.getAudioTracks()[0];
+                if (remoteAudioTrack) {
+                    await WebrtcCallRecorder.registerAudioTrack(remoteAudioTrack.id, false);
+                }
+            }
+
+            // 3. Start recording (default is wav format, suitable for subsequent processing)
+            await WebrtcCallRecorder.startRecording({
+                mix: true, // Mix local and remote
+                format: 'wav', // Or 'aac'
+            });
+
+            setIsRecording(true);
+            setRecordingPath('');
+            setRecordingDuration(0);
+            // Start timer
+            recordingTimerRef.current = setInterval(() => {
+                setRecordingDuration(prev => prev + 1);
+            }, 1000);
+            addLog('Recording started');
+        } catch (error) {
+            addLog(`Start recording error: ${String(error)}`);
+        }
+    };
+
+    // Stop recording
+    const stopRecording = async () => {
+        try {
+            const result = await WebrtcCallRecorder.stopRecording();
+            setIsRecording(false);
+            if (recordingTimerRef.current) {
+                clearInterval(recordingTimerRef.current);
+                recordingTimerRef.current = null;
+            }
+            console.log('Recording result:', result);
+
+            if (!result?.path) {
+                throw new Error('Recording file path not returned');
+            }
+
+            const sourceUri = result.path.startsWith('file://')
+                ? result.path
+                : `file://${result.path}`;
+
+            // Ask the user to select the Downloads folder
+            const permission =
+                await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+
+            if (!permission.granted) {
+                addLog('Downloads folder permission denied');
+                return;
+            }
+
+            const fileName = `WebRTC_Meeting_${Date.now()}.wav`;
+
+            // Create WAV file in selected Downloads folder
+            const destinationUri =
+                await FileSystem.StorageAccessFramework.createFileAsync(
+                    permission.directoryUri,
+                    fileName,
+                    'audio/wav'
+                );
+
+            // Read recording and copy it
+            const base64 = await FileSystem.readAsStringAsync(sourceUri, {
+                encoding: FileSystem.EncodingType.Base64,
+            });
+
+            await FileSystem.writeAsStringAsync(destinationUri, base64, {
+                encoding: FileSystem.EncodingType.Base64,
+            });
+
+            setRecordingPath(destinationUri);
+
+            addLog(`Recording saved: ${fileName}`);
+            console.log('Saved recording:', destinationUri);
+        } catch (error) {
+            addLog(`Stop recording error: ${String(error)}`);
+        }
+    };
+
+
+    const startVideoRecording = async () => {
+        if (!localStreamRef.current) {
+            addLog('Start camera first');
+            return;
+        }
+
+        try {
+            const videoTrack = localStreamRef.current.getVideoTracks()[0];
+
+            if (!videoTrack || videoTrack.readyState !== 'live') {
+                throw new Error('No active video track');
+            }
+
+            setVideoRecordingPath('');
+
+            const options = {
+                fps: 15,
+                bitrate: 2000000,
+                mic: false, // Your existing audio recorder remains separate
+            };
+
+            const result =
+                Platform.OS === 'android' && Platform.Version >= 34
+                    ? await RecordScreen.startRecordingEntireScreen(options)
+                    : await RecordScreen.startRecording(options);
+
+            if (result === RecordingResult.PermissionError) {
+                throw new Error('Screen recording permission denied');
+            }
+
+            setIsVideoRecording(true);
+            addLog('Screen video recording started');
+        } catch (error) {
+            setIsVideoRecording(false);
+            addLog(`Video recording start error: ${String(error)}`);
+        }
+    };
+
+    const stopVideoRecording = async () => {
+        try {
+            if (!isVideoRecording) {
+                addLog('No active video recording');
+                return;
+            }
+
+            const result: any = await RecordScreen.stopRecording();
+
+            setIsVideoRecording(false);
+
+            const outputURL = result?.result?.outputURL;
+
+            if (!outputURL) {
+                throw new Error('Recording file path not returned');
+            }
+
+            const sourceUri = outputURL.startsWith('file://')
+                ? outputURL
+                : `file://${outputURL}`;
+
+            const permission =
+                await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+
+            if (!permission.granted) {
+                setVideoRecordingPath(sourceUri);
+                addLog(`Downloads permission denied. Video remains at: ${sourceUri}`);
+                return;
+            }
+
+            const fileName = `WebRTC_Meeting_${Date.now()}.mp4`;
+
+            const destinationUri =
+                await FileSystem.StorageAccessFramework.createFileAsync(
+                    permission.directoryUri,
+                    fileName,
+                    'video/mp4'
+                );
+
+            const base64 = await FileSystem.readAsStringAsync(sourceUri, {
+                encoding: FileSystem.EncodingType.Base64,
+            });
+
+            await FileSystem.writeAsStringAsync(destinationUri, base64, {
+                encoding: FileSystem.EncodingType.Base64,
+            });
+
+            setVideoRecordingPath(destinationUri);
+            addLog(`MP4 saved successfully: ${fileName}`);
+        } catch (error) {
+            setIsVideoRecording(false);
+            addLog(`Video recording stop error: ${String(error)}`);
+            console.error(error);
+        }
+    };
+
+    // Format duration
+    const formatDuration = (seconds: any) => {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+    };
+
+
     const endCall = () => {
+        if (isRecording) {
+            stopRecording(); // Attempt to stop recording
+        }
+
         socketRef.current?.emit('leave-room');
         socketRef.current?.disconnect();
         socketRef.current = null;
@@ -569,88 +783,87 @@ export default function WebRTCDemo() {
                 placeholder="Enter Room ID"
             />
 
-            <Text style={styles.label}>My Camera</Text>
+                <Text style={styles.label}>My Camera</Text>
 
-            <View style={styles.videoContainer}>
-                {localStream ? (
-                    <RTCView
-                        streamURL={localStream.toURL()}
-                        style={styles.video}
-                        objectFit="cover"
-                        mirror
-                    />
-                ) : (
-                    <Text style={styles.placeholder}>
-                        Camera not started
-                    </Text>
-                )}
-            </View>
-
-            <Text style={styles.label}>
-                Remote Participants ({remoteStreams.length})
-            </Text>
-
-            {/* Selected participant - large video */}
-            {selectedUserId && remoteStreams.some(
-                item => item.userId === selectedUserId
-            ) && (
-                    <View style={styles.selectedVideoContainer}>
+                <View style={styles.videoContainer}>
+                    {localStream ? (
                         <RTCView
-                            streamURL={
-                                remoteStreams.find(
-                                    item => item.userId === selectedUserId
-                                ).stream.toURL()
-                            }
+                            streamURL={localStream.toURL()}
                             style={styles.video}
                             objectFit="cover"
+                            mirror
                         />
-
-                        <Text style={styles.participantName}>
-                            {selectedUserId}
+                    ) : (
+                        <Text style={styles.placeholder}>
+                            Camera not started
                         </Text>
+                    )}
+                </View>
 
-                        <Pressable
-                            style={styles.backToGridButton}
-                            onPress={() => setSelectedUserId(null)}
-                        >
-                            <Text style={styles.buttonText}>Back to Grid</Text>
-                        </Pressable>
-                    </View>
-                )}
+                <Text style={styles.label}>
+                    Remote Participants ({remoteStreams.length})
+                </Text>
 
-            {/* Other participants */}
-            <View style={styles.remoteGrid}>
-                {remoteStreams
-                    .filter(item => item.userId !== selectedUserId)
-                    .map(item => (
-                        <Pressable
-                            key={item.userId}
-                            style={styles.remoteCard}
-                            onPress={() => setSelectedUserId(item.userId)}
-                        >
+                {/* Selected participant - large video */}
+                {selectedUserId && remoteStreams.some(
+                    item => item.userId === selectedUserId
+                ) && (
+                        <View style={styles.selectedVideoContainer}>
                             <RTCView
-                                streamURL={item.stream.toURL()}
+                                streamURL={
+                                    remoteStreams.find(
+                                        item => item.userId === selectedUserId
+                                    ).stream.toURL()
+                                }
                                 style={styles.video}
                                 objectFit="cover"
                             />
 
                             <Text style={styles.participantName}>
-                                {item.userId}
+                                {selectedUserId}
                             </Text>
 
-                            <Text style={styles.selectHint}>
-                                Tap to enlarge
-                            </Text>
-                        </Pressable>
-                    ))}
-            </View>
+                            <Pressable
+                                style={styles.backToGridButton}
+                                onPress={() => setSelectedUserId(null)}
+                            >
+                                <Text style={styles.buttonText}>Back to Grid</Text>
+                            </Pressable>
+                        </View>
+                    )}
 
-            {remoteStreams.length === 0 && (
-                <Text style={styles.placeholder}>
-                    Waiting for participants...
-                </Text>
-            )}
+                {/* Other participants */}
+                <View style={styles.remoteGrid}>
+                    {remoteStreams
+                        .filter(item => item.userId !== selectedUserId)
+                        .map(item => (
+                            <Pressable
+                                key={item.userId}
+                                style={styles.remoteCard}
+                                onPress={() => setSelectedUserId(item.userId)}
+                            >
+                                <RTCView
+                                    streamURL={item.stream.toURL()}
+                                    style={styles.video}
+                                    objectFit="cover"
+                                />
 
+                                <Text style={styles.participantName}>
+                                    {item.userId}
+                                </Text>
+
+                                <Text style={styles.selectHint}>
+                                    Tap to enlarge
+                                </Text>
+                            </Pressable>
+                        ))}
+                </View>
+
+                {remoteStreams.length === 0 && (
+                    <Text style={styles.placeholder}>
+                        Waiting for participants...
+                    </Text>
+                )}
             {/* Raise Hand */}
             <Pressable
                 style={[
@@ -754,6 +967,44 @@ export default function WebRTCDemo() {
 
             <Pressable style={styles.button} onPress={switchCamera}>
                 <Text style={styles.buttonText}>Switch Camera</Text>
+            </Pressable>
+
+            {/* Recording Control */}
+            <View style={styles.recordingContainer}>
+                <Pressable
+                    style={[
+                        styles.button,
+                        isRecording ? styles.stopRecordingButton : styles.startRecordingButton,
+                        isRecording && styles.recordingActiveGlow,
+                    ]}
+                    onPress={isRecording ? stopRecording : startRecording}
+                    disabled={!localStream}
+                >
+                    <Text style={styles.buttonText}>
+                        {isRecording ? `⏹ Stop Recording (${formatDuration(recordingDuration)})` : '⏺ Start Recording'}
+                    </Text>
+                </Pressable>
+
+                {recordingPath ? (
+                    <Text style={styles.recordingPathText} numberOfLines={1} ellipsizeMode="middle">
+                        Saved: {recordingPath}
+                    </Text>
+                ) : null}
+            </View>
+            {videoRecordingPath ? (
+                <Text style={styles.recordingPathText}>
+                    Saved video: {videoRecordingPath}
+                </Text>
+            ) : null}
+
+            <Pressable
+                style={[styles.button, isVideoRecording ? styles.stopRecordingButton : styles.startRecordingButton]}
+                onPress={isVideoRecording ? stopVideoRecording : startVideoRecording}
+                disabled={!localStream}
+            >
+                <Text style={styles.buttonText}>
+                    {isVideoRecording ? '⏹ Stop Video Record' : '⏺ Start Video Record'}
+                </Text>
             </Pressable>
 
             <Pressable
@@ -949,6 +1200,27 @@ const styles = StyleSheet.create({
         backgroundColor: '#2563eb',
         padding: 12,
         borderRadius: 8,
+    },
+
+    recordingContainer: {
+        gap: 8,
+        marginVertical: 4,
+    },
+    startRecordingButton: {
+        backgroundColor: '#dc2626', // red = record
+    },
+    stopRecordingButton: {
+        backgroundColor: '#111827', // dark = stop
+    },
+    recordingPathText: {
+        color: '#374151',
+        fontSize: 12,
+        textAlign: 'center',
+        paddingHorizontal: 8,
+    },
+    recordingActiveGlow: {
+        borderWidth: 2,
+        borderColor: '#fca5a5',
     },
 });
 

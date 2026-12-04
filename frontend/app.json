@@ -35,10 +35,7 @@
         "android.permission.INTERNET",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.WAKE_LOCK",
-        "android.permission.BLUETOOTH",
-        "android.permission.MODIFY_AUDIO_SETTINGS",
-        "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "android.permission.BLUETOOTH"
       ],
       "package": "com.anonymous.frontend",
       "googleServicesFile": "./google-services.json"
@@ -54,7 +51,6 @@
         }
       ],
       "expo-maps",
-      "expo-audio",
       [
         "expo-image-picker",
         {
@@ -89,12 +85,6 @@
           "microphonePermission": "Allow microphone access for audio recording."
         }
       ],
-      [
-        "expo-contacts",
-        {
-          "contactsPermission": "Allow access to contacts to display your contacts."
-        }
-      ],
       "expo-notifications",
       [
         "@sentry/react-native/expo",
@@ -105,7 +95,6 @@
         }
       ],
       "expo-sharing",
-      "@sentry/react-native",
       "expo-web-browser",
       "expo-asset",
       "@config-plugins/react-native-webrtc",
@@ -114,8 +103,24 @@
         {
           "android": {
             "enableProguardInReleaseBuilds": false,
-            "enableMinifyInReleaseBuilds": false
+            "enableMinifyInReleaseBuilds": false,
+            "kotlinVersion": "2.2.20"
           }
+        }
+      ],
+      [
+        "react-native-webrtc-call-recorder",
+        {
+          "androidPackageName": "com.webrtccallrecorder",
+          "iosModuleName": "WebrtcCallRecorder"
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos.",
+          "savePhotosPermission": "Allow $(PRODUCT_NAME) to save photos.",
+          "isAccessMediaLocationEnabled": true
         }
       ]
     ],
@@ -134,9 +139,7 @@
       }
     },
     "owner": "keerthana-karupusamy02",
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.0.0",
     "updates": {
       "url": "https://u.expo.dev/50c45623-a81d-468b-832f-5310cf6e75ef"
     }

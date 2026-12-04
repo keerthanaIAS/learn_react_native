@@ -244,6 +244,13 @@ const categories: {
           icon: 'document-outline',
           route: '/document-creator',
           color: '#4CAF50',
+        },
+        {
+          title: 'Image Compression Demo',
+          subtitle: 'Compress images and save space',
+          icon: 'image-outline',
+          route: '/compression-demo',
+          color: '#FF9800',
         }
       ],
     },

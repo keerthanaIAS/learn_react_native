@@ -60,6 +60,16 @@ function setupWebRTC(io) {
 
       // Send existing participants only to the new user
       socket.emit('existing-users', existingUsers);
+      existingUsers.forEach((userId) => {
+        const participantSocket = io.sockets.sockets.get(userId);
+
+        if (participantSocket?.data.isScreenSharing) {
+          socket.emit('screen-share-status', {
+            userId,
+            sharing: true,
+          });
+        }
+      });
 
       // Notify existing participants about the new user
       socket.to(roomId).emit('user-joined', socket.id);
