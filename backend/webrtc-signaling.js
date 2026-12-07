@@ -11,6 +11,14 @@ function setupWebRTC(io) {
         userId: socket.id,
         raised: false,
       });
+
+      if (socket.data.isScreenSharing) {
+        socket.data.isScreenSharing = false;
+        io.to(roomId).emit('screen-share-status', {
+          userId: socket.id,
+          sharing: false,
+        });
+      }
       socket.to(roomId).emit('user-left', socket.id);
       socket.leave(roomId);
       socket.data.roomId = null;
@@ -181,6 +189,23 @@ function setupWebRTC(io) {
       io.to(roomId).emit('hand-status', {
         userId: socket.id,
         raised,
+      });
+    });
+
+    // Screen Share start / stop
+    socket.on('screen-share', ({ roomId, sharing }) => {
+      if (
+        socket.data.roomId !== roomId ||
+        typeof sharing !== 'boolean'
+      ) {
+        return;
+      }
+
+      socket.data.isScreenSharing = sharing;
+
+      socket.to(roomId).emit('screen-share-status', {
+        userId: socket.id,
+        sharing,
       });
     });
   });

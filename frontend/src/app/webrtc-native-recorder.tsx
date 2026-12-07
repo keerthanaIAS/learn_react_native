@@ -43,15 +43,23 @@ interface NativeVideoRecorderInterface {
     isRecording(): Promise<boolean>;
 }
 
+interface ScreenShareNativeInterface {
+    enableScreenShareService(): Promise<boolean>;
+}
+
 const NativeAudioRecorder: NativeAudioRecorderInterface | undefined =
     NativeModules.NativeAudioRecorder;
 
 const NativeVideoRecorder: NativeVideoRecorderInterface | undefined =
     NativeModules.NativeVideoRecorder;
 
-const { ScreenSecurity } = NativeModules;
+// const { ScreenSecurity } = NativeModules;
 
-const SERVER_URL = 'http://10.55.66.108:3000';
+const ScreenShare: ScreenShareNativeInterface =
+    NativeModules.ScreenShare;
+
+// const SERVER_URL = 'http://10.55.66.108:3000';
+const SERVER_URL = 'https://steersman-proven-vacancy.ngrok-free.dev';
 
 const ICE_SERVERS = {
     iceServers: [
@@ -108,6 +116,11 @@ export default function WebRTCNativeRecorderDemo() {
     const [videoRecordingPath, setVideoRecordingPath] = useState('');
     const [videoRecordingDuration, setVideoRecordingDuration] = useState(0);
     const videoRecordingTimerRef = useRef<any>(null);
+
+    const [screenSharingUserId, setScreenSharingUserId] = useState<string | null>(null);
+    const [isScreenSharing, setIsScreenSharing] = useState(false);
+    const screenStreamRef = useRef<any>(null);
+    const originalVideoTracksRef = useRef<Map<any, any>>(new Map());
 
     // One peer connection and candidate queue per remote user
     const peerConnections = useRef<any>(new Map());
@@ -341,7 +354,7 @@ export default function WebRTCNativeRecorderDemo() {
             addLog('Already connected to room');
             return;
         }
-        
+
         // Clean up any stale/timed-out socket before retrying
         if (socketRef.current) {
             socketRef.current.disconnect();
@@ -394,6 +407,14 @@ export default function WebRTCNativeRecorderDemo() {
                     ? `${userId} raised their hand`
                     : `${userId} lowered their hand`
             );
+        });
+
+        socket.on('screen-share', ({ userId, sharing }: { userId: string; sharing: boolean }) => {
+            setScreenSharingUserId(prev => {
+                if (sharing) return userId;
+                return prev === userId ? null : prev;
+            });
+            addLog(sharing ? `${userId} started screen sharing` : `${userId} stopped screen sharing`);
         });
 
         // New participant receives the existing participant IDs
@@ -482,6 +503,7 @@ export default function WebRTCNativeRecorderDemo() {
 
         socket.on('user-left', (userId: string) => {
             removePeer(userId);
+            setScreenSharingUserId(prev => (prev === userId ? null : prev));
             addLog(`Participant left: ${userId}`);
         });
 
@@ -789,6 +811,95 @@ export default function WebRTCNativeRecorderDemo() {
         }
     };
 
+    const startScreenSharing = async () => {
+        try {
+            if (!localStreamRef.current) {
+                addLog('Start camera first');
+                return;
+            }
+
+            if (!socketRef.current?.connected || !socketRef.current.id) {
+                addLog('Connect to the room before sharing your screen');
+                return;
+            }
+
+            await ScreenShare.enableScreenShareService();
+            const screenConstraints = {
+                video: {
+                    width: 1280,
+                    height: 720,
+                    frameRate: 15,
+                },
+                audio: false,
+            } as any;
+
+            const screenStream = await mediaDevices.getDisplayMedia(screenConstraints);
+            const screenTrack = screenStream.getVideoTracks()[0];
+            addLog(`Screen track enabled: ${screenTrack.enabled}`);
+            addLog(`Screen track readyState: ${screenTrack.readyState}`);
+            addLog(`Screen stream ID: ${screenStream.id}`);
+
+            if (!screenTrack) {
+                throw new Error('Screen video track not available');
+            }
+
+            originalVideoTracksRef.current.clear();
+
+            for (const [userId, peer] of peerConnections.current.entries()) {
+                const sender = peer.getSenders().find(
+                    (item: any) => item.track?.kind === 'video'
+                );
+                if (!sender) {
+                    addLog(`No existing video sender for ${userId}`);
+                    continue;
+                }
+                originalVideoTracksRef.current.set(
+                    sender,
+                    sender.track
+                );
+                await sender.replaceTrack(screenTrack);
+                addLog(`Screen shared with ${userId}`);
+            }
+
+            screenStreamRef.current = screenStream;
+            screenTrack.onended = () => {
+                stopScreenSharing();
+            };
+
+            setIsScreenSharing(true);
+            setScreenSharingUserId(socketRef.current.id);
+            socketRef.current.emit('screen-share', { roomId, sharing: true });
+            addLog('Screen sharing started successfully');
+        } catch (error) {
+            addLog(`Screen sharing error: ${String(error)}`);
+        }
+    };
+
+    const stopScreenSharing = async () => {
+        try {
+            const screenStream = screenStreamRef.current;
+
+            if (!screenStream) return;
+            screenStream.getTracks().forEach((track: any) => {
+                track.stop();
+            });
+
+            for (const [sender, originalTrack] of originalVideoTracksRef.current.entries()) {
+                await sender.replaceTrack(originalTrack);
+            }
+
+            originalVideoTracksRef.current.clear();
+            screenStreamRef.current = null;
+
+            setIsScreenSharing(false);
+            setScreenSharingUserId(prev => (prev === socketRef.current?.id ? null : prev));
+            socketRef.current?.emit('screen-share', { roomId, sharing: false });
+            addLog('Screen sharing stopped; camera restored');
+        } catch (error) {
+            addLog(`Stop screen sharing error: ${String(error)}`);
+        }
+    };
+
     // Format duration (MM:SS)
     const formatDuration = (seconds: number) => {
         const mins = Math.floor(seconds / 60);
@@ -796,12 +907,15 @@ export default function WebRTCNativeRecorderDemo() {
         return `${mins}:${secs.toString().padStart(2, '0')}`;
     };
 
-    const endCall = () => {
+    const endCall = async () => {
         if (isRecording) {
             stopRecording();
         }
         if (isVideoRecording) {
             stopVideoRecording();
+        }
+        if (screenStreamRef.current) {
+            await stopScreenSharing();
         }
 
         socketRef.current?.emit('leave-room');
@@ -872,14 +986,14 @@ export default function WebRTCNativeRecorderDemo() {
         };
     }, []);
 
-    useEffect(() => {
-        ScreenSecurity?.enableSecureScreen();
+    // useEffect(() => {
+    //     ScreenSecurity?.enableSecureScreen();
 
-        return () => {
-            // Re-allow screenshots when leaving this screen
-            ScreenSecurity?.disableSecureScreen();
-        };
-    }, []);
+    //     return () => {
+    //         // Re-allow screenshots when leaving this screen
+    //         ScreenSecurity?.disableSecureScreen();
+    //     };
+    // }, []);
 
     return (
         <ScrollView contentContainerStyle={styles.container}>
@@ -893,9 +1007,49 @@ export default function WebRTCNativeRecorderDemo() {
                 placeholder="Enter Room ID"
             />
 
-            <Text style={styles.label}>My Camera</Text>
+            {/* 1. TOP STAGE: Shown ONLY when someone (you or a remote user) is sharing */}
+            {(() => {
+                const isLocalPresenter =
+                    isScreenSharing && screenStreamRef.current && screenSharingUserId === socketRef.current?.id;
+                const remotePresenter = !isLocalPresenter
+                    ? remoteStreams.find(item => item.userId === screenSharingUserId)
+                    : null;
 
-            <View style={styles.videoContainer}>
+                if (isLocalPresenter) {
+                    return (
+                        <View style={styles.presentationStage}>
+                            <RTCView
+                                streamURL={screenStreamRef.current.toURL()}
+                                style={styles.video}
+                                objectFit="contain"
+                                mirror={false}
+                            />
+                            <Text style={styles.stageBadge}>You are presenting</Text>
+                        </View>
+                    );
+                }
+
+                if (remotePresenter) {
+                    return (
+                        <View style={styles.presentationStage}>
+                            <RTCView
+                                streamURL={remotePresenter.stream.toURL()}
+                                style={styles.video}
+                                objectFit="contain"
+                            />
+                            <Text style={styles.stageBadge}>
+                                {remotePresenter.userId} is presenting
+                            </Text>
+                        </View>
+                    );
+                }
+
+                return null;
+            })()}
+
+            {/* 2. MY CAMERA (Always shows your camera — compact when someone is presenting) */}
+            <Text style={styles.label}>My Camera</Text>
+            <View style={screenSharingUserId ? styles.compactCameraContainer : styles.videoContainer}>
                 {localStream ? (
                     <RTCView
                         streamURL={localStream.toURL()}
@@ -904,35 +1058,27 @@ export default function WebRTCNativeRecorderDemo() {
                         mirror
                     />
                 ) : (
-                    <Text style={styles.placeholder}>
-                        Camera not started
-                    </Text>
+                    <Text style={styles.placeholder}>Camera not started</Text>
                 )}
             </View>
 
+            {/* 3. REMOTE PARTICIPANTS */}
             <Text style={styles.label}>
                 Remote Participants ({remoteStreams.length})
             </Text>
 
-            {/* Selected participant - large video */}
-            {selectedUserId && remoteStreams.some(
-                item => item.userId === selectedUserId
-            ) && (
+            {selectedUserId &&
+                selectedUserId !== screenSharingUserId &&
+                remoteStreams.some(item => item.userId === selectedUserId) && (
                     <View style={styles.selectedVideoContainer}>
                         <RTCView
                             streamURL={
-                                remoteStreams.find(
-                                    item => item.userId === selectedUserId
-                                ).stream.toURL()
+                                remoteStreams.find(item => item.userId === selectedUserId).stream.toURL()
                             }
                             style={styles.video}
                             objectFit="cover"
                         />
-
-                        <Text style={styles.participantName}>
-                            {selectedUserId}
-                        </Text>
-
+                        <Text style={styles.participantName}>{selectedUserId}</Text>
                         <Pressable
                             style={styles.backToGridButton}
                             onPress={() => setSelectedUserId(null)}
@@ -942,10 +1088,9 @@ export default function WebRTCNativeRecorderDemo() {
                     </View>
                 )}
 
-            {/* Other participants */}
             <View style={styles.remoteGrid}>
                 {remoteStreams
-                    .filter(item => item.userId !== selectedUserId)
+                    .filter(item => item.userId !== selectedUserId && item.userId !== screenSharingUserId)
                     .map(item => (
                         <Pressable
                             key={item.userId}
@@ -957,22 +1102,14 @@ export default function WebRTCNativeRecorderDemo() {
                                 style={styles.video}
                                 objectFit="cover"
                             />
-
-                            <Text style={styles.participantName}>
-                                {item.userId}
-                            </Text>
-
-                            <Text style={styles.selectHint}>
-                                Tap to enlarge
-                            </Text>
+                            <Text style={styles.participantName}>{item.userId}</Text>
+                            <Text style={styles.selectHint}>Tap to enlarge</Text>
                         </Pressable>
                     ))}
             </View>
 
             {remoteStreams.length === 0 && (
-                <Text style={styles.placeholder}>
-                    Waiting for participants...
-                </Text>
+                <Text style={styles.placeholder}>Waiting for participants...</Text>
             )}
 
             {/* Raise Hand */}
@@ -1078,6 +1215,24 @@ export default function WebRTCNativeRecorderDemo() {
 
             <Pressable style={styles.button} onPress={switchCamera}>
                 <Text style={styles.buttonText}>Switch Camera</Text>
+            </Pressable>
+
+            <Pressable
+                style={[
+                    styles.button,
+                    { backgroundColor: isScreenSharing ? '#dc2626' : '#16a34a' }
+                ]}
+                onPress={
+                    isScreenSharing
+                        ? stopScreenSharing
+                        : startScreenSharing
+                }
+            >
+                <Text style={styles.buttonText}>
+                    {isScreenSharing
+                        ? 'Stop Screen Sharing'
+                        : 'Start Screen Sharing'}
+                </Text>
             </Pressable>
 
             {/* Audio Recording Control */}
@@ -1328,5 +1483,34 @@ const styles = StyleSheet.create({
     recordingActiveGlow: {
         borderWidth: 2,
         borderColor: '#fca5a5',
+    },
+    presentationStage: {
+        height: 300,
+        backgroundColor: '#111',
+        borderRadius: 12,
+        overflow: 'hidden',
+        borderWidth: 2,
+        borderColor: '#16a34a',
+    },
+    stageBadge: {
+        position: 'absolute',
+        top: 8,
+        left: 8,
+        color: '#fff',
+        backgroundColor: '#16a34acc',
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 6,
+        fontSize: 12,
+        fontWeight: 'bold',
+    },
+    compactCameraContainer: {
+        height: 130,
+        width: '48%',
+        backgroundColor: '#222',
+        borderRadius: 10,
+        overflow: 'hidden',
+        justifyContent: 'center',
+        alignItems: 'center',
     },
 });

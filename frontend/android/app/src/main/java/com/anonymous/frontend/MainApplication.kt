@@ -12,8 +12,11 @@ import com.facebook.react.common.ReleaseLevel
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint
 
 import com.anonymous.frontend.audiorecorder.NativeAudioRecorderPackage
-import com.anonymous.frontend.restrictscreenshort.ScreenSecurityPackage
+// import com.anonymous.frontend.restrictscreenshort.ScreenSecurityPackage
 import com.anonymous.frontend.videorecorder.NativeVideoRecorderPackage
+
+import com.anonymous.frontend.screenshare.ScreenSharePackage
+import com.oney.WebRTCModule.WebRTCModuleOptions
 
 import expo.modules.ApplicationLifecycleDispatcher
 import expo.modules.ExpoReactHostFactory
@@ -28,14 +31,17 @@ class MainApplication : Application(), ReactApplication {
           // Packages that cannot be autolinked yet can be added manually here, for example:
           // add(MyReactNativePackage())
           add(NativeAudioRecorderPackage())
-          add(ScreenSecurityPackage()) // <-- screen security
+         // add(ScreenSecurityPackage()) // <-- screen security
           add(NativeVideoRecorderPackage()) // <-- video recording
+          add(ScreenSharePackage()) // <-- screen share
         }
     )
   }
 
   override fun onCreate() {
     super.onCreate()
+    WebRTCModuleOptions.getInstance()
+    .enableMediaProjectionService = true
     DefaultNewArchitectureEntryPoint.releaseLevel = try {
       ReleaseLevel.valueOf(BuildConfig.REACT_NATIVE_RELEASE_LEVEL.uppercase())
     } catch (e: IllegalArgumentException) {
