@@ -53,13 +53,15 @@ const NativeAudioRecorder: NativeAudioRecorderInterface | undefined =
 const NativeVideoRecorder: NativeVideoRecorderInterface | undefined =
     NativeModules.NativeVideoRecorder;
 
+const FullScreenRecorder = NativeModules.FullScreenRecorder;
+
 // const { ScreenSecurity } = NativeModules;
 
 const ScreenShare: ScreenShareNativeInterface =
     NativeModules.ScreenShare;
 
-// const SERVER_URL = 'http://10.55.66.108:3000';
-const SERVER_URL = 'https://steersman-proven-vacancy.ngrok-free.dev';
+const SERVER_URL = 'http://10.55.66.108:3000';
+// const SERVER_URL = 'https://steersman-proven-vacancy.ngrok-free.dev';
 
 const ICE_SERVERS = {
     iceServers: [
@@ -701,37 +703,28 @@ export default function WebRTCNativeRecorderDemo() {
 
     // Start native Kotlin WebRTC VideoSink recording (no screen-share popup)
     const startVideoRecording = async () => {
-        if (!localStreamRef.current) {
-            addLog('Start camera first');
-            return;
-        }
-
         try {
             if (Platform.OS !== 'android') {
-                addLog('Native Kotlin video recorder is only implemented for Android');
+                addLog('Full screen video recorder is only implemented for Android');
                 return;
             }
 
-            if (!NativeVideoRecorder) {
-                addLog('NativeVideoRecorder native module is unavailable; rebuild Android app');
+            if (!FullScreenRecorder) {
+                addLog('FullScreenRecorder native module is unavailable; rebuild Android app');
                 return;
             }
 
-            // Records selected remote participant if enlarged, otherwise records local camera
-            const targetStream = selectedUserId
-                ? remoteStreams.find(item => item.userId === selectedUserId)?.stream ?? localStreamRef.current
-                : localStreamRef.current;
-
-            const videoTrack = targetStream.getVideoTracks()[0];
-
-            if (!videoTrack || videoTrack.readyState !== 'live') {
-                throw new Error('No active video track');
+            const granted = await requestAVPermissions();
+            if (!granted) {
+                addLog('Microphone permission is required for screen recording');
+                return;
             }
 
             setVideoRecordingPath('');
             setVideoRecordingDuration(0);
 
-            await NativeVideoRecorder.startRecording(videoTrack.id);
+            // Start foreground service required by Android 14+ before MediaProjection
+            await FullScreenRecorder.startRecording();
 
             setIsVideoRecording(true);
             if (videoRecordingTimerRef.current) {
@@ -741,7 +734,7 @@ export default function WebRTCNativeRecorderDemo() {
                 setVideoRecordingDuration(prev => prev + 1);
             }, 1000);
 
-            addLog(`Native WebRTC video recording started (track: ${videoTrack.id})`);
+            addLog('Full screen MP4 recording started');
         } catch (error) {
             setIsVideoRecording(false);
             addLog(`Video recording start error: ${String(error)}`);
@@ -751,12 +744,12 @@ export default function WebRTCNativeRecorderDemo() {
     // Stop native Kotlin WebRTC VideoSink recording and save MP4
     const stopVideoRecording = async () => {
         try {
-            if (!isVideoRecording || !NativeVideoRecorder) {
+            if (!isVideoRecording || !FullScreenRecorder) {
                 addLog('No active video recording');
                 return;
             }
 
-            const result = await NativeVideoRecorder.stopRecording();
+            const result = await FullScreenRecorder.stopRecording();
 
             setIsVideoRecording(false);
             if (videoRecordingTimerRef.current) {
@@ -799,7 +792,7 @@ export default function WebRTCNativeRecorderDemo() {
             });
 
             setVideoRecordingPath(destinationUri);
-            addLog(`MP4 saved successfully: ${fileName}`);
+            addLog(`Full screen MP4 saved: ${fileName}`);
         } catch (error) {
             setIsVideoRecording(false);
             if (videoRecordingTimerRef.current) {
@@ -807,7 +800,6 @@ export default function WebRTCNativeRecorderDemo() {
                 videoRecordingTimerRef.current = null;
             }
             addLog(`Video recording stop error: ${String(error)}`);
-            console.error(error);
         }
     };
 

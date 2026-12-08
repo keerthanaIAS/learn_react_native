@@ -586,3 +586,372 @@ What happened in your demo?
 5. echo ... >> shared/message.txt – Modified the original file through the link.
 6. cat original/message.txt – Confirmed that the original file was modified.
 
+
+# To run the html code and to test the another participant in IOS:
+keerthana@Mac-506 frontend % open -a "Google Chrome" ~/Desktop/webrtc-test.html
+
+## Code:
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8" />
+  <title>WebRTC Chrome Peer</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    body {
+      font-family: -apple-system, sans-serif;
+      padding: 20px;
+      max-width: 960px;
+      margin: auto;
+    }
+
+    video {
+      width: 320px;
+      height: 220px;
+      background: #111;
+      border-radius: 8px;
+      object-fit: cover;
+    }
+
+    button {
+      padding: 10px 16px;
+      margin: 4px;
+      background: #2563eb;
+      color: #fff;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    button.share {
+      background: #16a34a;
+    }
+
+    button.stop {
+      background: #dc2626;
+    }
+
+    button.muted {
+      background: #d97706;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    #stageContainer {
+      display: none;
+      margin-top: 16px;
+      padding: 12px;
+      background: #111;
+      border: 3px solid #16a34a;
+      border-radius: 12px;
+    }
+
+    #stageBadge {
+      display: inline-block;
+      background: #16a34a;
+      color: #fff;
+      font-weight: bold;
+      font-size: 13px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+
+    #stageVideo {
+      width: 100%;
+      height: 420px;
+      object-fit: contain;
+      background: #000;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+
+<body>
+  <h2>Chrome WebRTC Test Peer</h2>
+  <input id="room" value="student101" style="padding:8px; border-radius:6px; border:1px solid #ccc;" />
+  <button onclick="startAndJoin()">1. Start Camera & Join Room</button>
+  <button id="muteBtn" onclick="toggleMute()">Mute Mic</button>
+  <button id="shareBtn" class="share" onclick="shareScreen()">2. Share Mac Screen</button>
+  <button id="stopShareBtn" class="stop" onclick="stopScreenShare()" style="display:none;">Stop Screen Share</button>
+  <p id="status">Idle</p>
+
+  <!-- TOP PRESENTATION STAGE -->
+  <div id="stageContainer">
+    <div id="stageBadge">Presenting</div>
+    <video id="stageVideo" autoplay playsinline></video>
+  </div>
+
+  <div class="row" id="videos">
+    <div>
+      <div><b>Chrome Local</b></div><video id="localVideo" autoplay muted playsinline></video>
+    </div>
+  </div>
+
+  <script>
+    const SERVER_URL = 'http://10.55.66.108:3000';
+    const ICE_SERVERS = {
+      iceServers: [
+        { urls: 'stun:stun.relay.metered.ca:80' },
+        { urls: 'turn:global.relay.metered.ca:80', username: '904cebf17d80e780bc600173', credential: '5PB3Vsh7KAUy2IEi' },
+        { urls: 'turn:global.relay.metered.ca:443', username: '904cebf17d80e780bc600173', credential: '5PB3Vsh7KAUy2IEi' }
+      ]
+    };
+
+    let socket, localStream, screenStream;
+    let localScreenStream = null;
+    let isMuted = false;
+    let presentingUserId = null;
+
+    const peers = new Map();
+    const queues = new Map();
+    const screenSenderMap = new Map();
+    // Map<userId, Array<{ trackId: string, stream: MediaStream }>>
+    const userStreams = new Map();
+
+    function removeUserTrack(userId, trackId) {
+      const updated = (userStreams.get(userId) || []).filter(item => item.trackId !== trackId);
+      if (updated.length > 0) {
+        userStreams.set(userId, updated);
+      } else {
+        userStreams.delete(userId);
+      }
+      renderStreams();
+    }
+
+    function renderStreams() {
+      const stageContainer = document.getElementById('stageContainer');
+      const stageBadge = document.getElementById('stageBadge');
+      const stageVideo = document.getElementById('stageVideo');
+      const videosRow = document.getElementById('videos');
+
+      Array.from(videosRow.querySelectorAll('[data-remote="true"]')).forEach(el => el.remove());
+
+      let stageEntry = null;
+      let stageStream = null;
+      let badgeText = '';
+
+      if (localScreenStream) {
+        stageStream = localScreenStream;
+        badgeText = 'You are presenting';
+      } else if (presentingUserId && userStreams.has(presentingUserId)) {
+        const list = userStreams.get(presentingUserId);
+        // Only treat the 2nd+ track as the screen share if 2 tracks exist; otherwise use the 1st
+        stageEntry = list.length > 1 ? list[list.length - 1] : list[0];
+        stageStream = stageEntry ? stageEntry.stream : null;
+        badgeText = `${presentingUserId} is presenting`;
+      }
+
+      if (stageStream) {
+        stageContainer.style.display = 'block';
+        stageBadge.innerText = badgeText;
+        if (stageVideo.srcObject !== stageStream) {
+          stageVideo.srcObject = stageStream;
+        }
+      } else {
+        stageContainer.style.display = 'none';
+        stageVideo.srcObject = null;
+      }
+
+      for (const [userId, entries] of userStreams.entries()) {
+        // Keep only the primary camera track (index 0) in the participant row
+        const cameraEntry = entries[0];
+        if (!cameraEntry) continue;
+        if (stageEntry && cameraEntry.trackId === stageEntry.trackId) continue;
+
+        const wrap = document.createElement('div');
+        wrap.dataset.remote = 'true';
+        wrap.innerHTML = `<div><b>${userId} (Camera)</b></div>`;
+
+        const vid = document.createElement('video');
+        vid.autoplay = true;
+        vid.playsInline = true;
+        vid.srcObject = cameraEntry.stream;
+        wrap.appendChild(vid);
+        videosRow.appendChild(wrap);
+      }
+    }
+
+    function createPeer(userId, roomId) {
+      if (peers.has(userId)) return peers.get(userId);
+      const pc = new RTCPeerConnection(ICE_SERVERS);
+      localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+
+      pc.onicecandidate = e => {
+        if (e.candidate) socket.emit('ice-candidate', { roomId, targetId: userId, candidate: e.candidate });
+      };
+
+      pc.ontrack = e => {
+        const track = e.track;
+        if (track.kind !== 'video') return;
+
+        const existing = userStreams.get(userId) || [];
+        if (!existing.some(item => item.trackId === track.id)) {
+          const singleTrackStream = new MediaStream([track]);
+          existing.push({ trackId: track.id, stream: singleTrackStream });
+          userStreams.set(userId, existing);
+        }
+
+        // WebRTC removeTrack() fires onmute and stream.onremovetrack (NOT onended)
+        track.onmute = () => removeUserTrack(userId, track.id);
+        track.onended = () => removeUserTrack(userId, track.id);
+        if (e.streams && e.streams[0]) {
+          e.streams[0].onremovetrack = ev => {
+            if (ev.track.id === track.id) removeUserTrack(userId, track.id);
+          };
+        }
+
+        renderStreams();
+      };
+
+      peers.set(userId, pc);
+      queues.set(userId, []);
+      return pc;
+    }
+
+    async function startAndJoin() {
+      const roomId = document.getElementById('room').value.trim();
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      document.getElementById('localVideo').srcObject = localStream;
+
+      socket = io(SERVER_URL);
+      socket.on('connect', () => {
+        document.getElementById('status').innerText = 'Connected: ' + socket.id;
+        socket.emit('join-room', roomId);
+      });
+
+      socket.on('screen-share-status', ({ userId, sharing }) => {
+        if (sharing) {
+          presentingUserId = userId;
+        } else if (presentingUserId === userId) {
+          presentingUserId = null;
+          // Trim any leftover secondary screen track so only the primary camera remains
+          const list = userStreams.get(userId) || [];
+          if (list.length > 1) {
+            userStreams.set(userId, [list[0]]);
+          }
+        }
+        renderStreams();
+      });
+
+      socket.on('existing-users', async users => {
+        for (const userId of users) {
+          const pc = createPeer(userId, roomId);
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socket.emit('offer', { roomId, targetId: userId, offer: pc.localDescription });
+        }
+      });
+
+      socket.on('offer', async ({ from, offer }) => {
+        const pc = createPeer(from, roomId);
+        await pc.setRemoteDescription(new RTCSessionDescription(offer));
+        for (const c of (queues.get(from) || [])) await pc.addIceCandidate(new RTCIceCandidate(c));
+        queues.set(from, []);
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        socket.emit('answer', { roomId, targetId: from, answer: pc.localDescription });
+      });
+
+      socket.on('answer', async ({ from, answer }) => {
+        const pc = peers.get(from);
+        if (!pc) return;
+        await pc.setRemoteDescription(new RTCSessionDescription(answer));
+        for (const c of (queues.get(from) || [])) await pc.addIceCandidate(new RTCIceCandidate(c));
+        queues.set(from, []);
+      });
+
+      socket.on('ice-candidate', async ({ from, candidate }) => {
+        const pc = peers.get(from);
+        if (!pc || !pc.remoteDescription) {
+          queues.set(from, [...(queues.get(from) || []), candidate]);
+          return;
+        }
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      });
+
+      socket.on('user-left', userId => {
+        const pc = peers.get(userId);
+        if (pc) pc.close();
+        peers.delete(userId);
+        queues.delete(userId);
+        userStreams.delete(userId);
+        if (presentingUserId === userId) presentingUserId = null;
+        renderStreams();
+      });
+    }
+
+    function toggleMute() {
+      if (!localStream) return;
+      const audioTrack = localStream.getAudioTracks()[0];
+      if (!audioTrack) return;
+
+      isMuted = !isMuted;
+      audioTrack.enabled = !isMuted;
+
+      const btn = document.getElementById('muteBtn');
+      btn.innerText = isMuted ? 'Unmute Mic' : 'Mute Mic';
+      btn.classList.toggle('muted', isMuted);
+    }
+
+    async function renegotiate(userId, pc) {
+      const roomId = document.getElementById('room').value.trim();
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      socket.emit('offer', { roomId, targetId: userId, offer: pc.localDescription });
+    }
+
+    async function shareScreen() {
+      const roomId = document.getElementById('room').value.trim();
+      screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      localScreenStream = screenStream;
+      const screenTrack = screenStream.getVideoTracks()[0];
+
+      screenSenderMap.clear();
+      for (const [userId, pc] of peers.entries()) {
+        const sender = pc.addTrack(screenTrack, screenStream);
+        screenSenderMap.set(userId, sender);
+        await renegotiate(userId, pc);
+      }
+
+      document.getElementById('shareBtn').style.display = 'none';
+      document.getElementById('stopShareBtn').style.display = 'inline-block';
+      socket?.emit('screen-share', { roomId, sharing: true });
+      renderStreams();
+
+      screenTrack.onended = () => stopScreenShare();
+    }
+
+    async function stopScreenShare() {
+      if (!screenStream) return;
+      const roomId = document.getElementById('room').value.trim();
+
+      screenStream.getTracks().forEach(t => t.stop());
+      screenStream = null;
+      localScreenStream = null;
+
+      for (const [userId, pc] of peers.entries()) {
+        const sender = screenSenderMap.get(userId);
+        if (sender) {
+          pc.removeTrack(sender);
+          await renegotiate(userId, pc);
+        }
+      }
+      screenSenderMap.clear();
+
+      document.getElementById('stopShareBtn').style.display = 'none';
+      document.getElementById('shareBtn').style.display = 'inline-block';
+      socket?.emit('screen-share', { roomId, sharing: false });
+      renderStreams();
+    }
+  </script>
+</body>
+
+</html>

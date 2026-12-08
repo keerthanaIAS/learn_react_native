@@ -295,6 +295,13 @@ const categories: {
           route: '/webrtc-native-recorder',
           color: '#dc2626',
         },
+        {
+          title: 'WebRTC Native Recorder (iOS)',
+          subtitle: 'Swift AVFoundation & ReplayKit',
+          icon: 'logo-apple',
+          route: '/webrtc-native-recorder-ios',
+          color: '#2563eb',
+        },
       ]
     }
     // {

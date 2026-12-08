@@ -24,9 +24,9 @@ import WebrtcCallRecorder from 'react-native-webrtc-call-recorder';
 
 import * as FileSystem from 'expo-file-system/legacy';
 
-import RecordScreen, {
-    RecordingResult,
-} from 'react-native-record-screen-extended';
+// import RecordScreen, {
+//     RecordingResult,
+// } from 'react-native-record-screen-extended';
 
 const SERVER_URL = 'https://steersman-proven-vacancy.ngrok-free.dev';
 
@@ -646,14 +646,14 @@ export default function WebRTCDemo() {
                 mic: false, // Your existing audio recorder remains separate
             };
 
-            const result =
-                Platform.OS === 'android' && Platform.Version >= 34
-                    ? await RecordScreen.startRecordingEntireScreen(options)
-                    : await RecordScreen.startRecording(options);
+            // const result =
+            //     Platform.OS === 'android' && Platform.Version >= 34
+            //         ? await RecordScreen.startRecordingEntireScreen(options)
+            //         : await RecordScreen.startRecording(options);
 
-            if (result === RecordingResult.PermissionError) {
-                throw new Error('Screen recording permission denied');
-            }
+            // if (result === RecordingResult.PermissionError) {
+            //     throw new Error('Screen recording permission denied');
+            // }
 
             setIsVideoRecording(true);
             addLog('Screen video recording started');
@@ -670,48 +670,48 @@ export default function WebRTCDemo() {
                 return;
             }
 
-            const result: any = await RecordScreen.stopRecording();
+            // const result: any = await RecordScreen.stopRecording();
 
             setIsVideoRecording(false);
 
-            const outputURL = result?.result?.outputURL;
+            // const outputURL = result?.result?.outputURL;
 
-            if (!outputURL) {
-                throw new Error('Recording file path not returned');
-            }
+            // if (!outputURL) {
+            //     throw new Error('Recording file path not returned');
+            // }
 
-            const sourceUri = outputURL.startsWith('file://')
-                ? outputURL
-                : `file://${outputURL}`;
+            // const sourceUri = outputURL.startsWith('file://')
+            //     ? outputURL
+            //     : `file://${outputURL}`;
 
-            const permission =
-                await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+            // const permission =
+            //     await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
 
-            if (!permission.granted) {
-                setVideoRecordingPath(sourceUri);
-                addLog(`Downloads permission denied. Video remains at: ${sourceUri}`);
-                return;
-            }
+            // if (!permission.granted) {
+            //     setVideoRecordingPath(sourceUri);
+            //     addLog(`Downloads permission denied. Video remains at: ${sourceUri}`);
+            //     return;
+            // }
 
-            const fileName = `WebRTC_Meeting_${Date.now()}.mp4`;
+            // const fileName = `WebRTC_Meeting_${Date.now()}.mp4`;
 
-            const destinationUri =
-                await FileSystem.StorageAccessFramework.createFileAsync(
-                    permission.directoryUri,
-                    fileName,
-                    'video/mp4'
-                );
+            // const destinationUri =
+            //     await FileSystem.StorageAccessFramework.createFileAsync(
+            //         permission.directoryUri,
+            //         fileName,
+            //         'video/mp4'
+            //     );
 
-            const base64 = await FileSystem.readAsStringAsync(sourceUri, {
-                encoding: FileSystem.EncodingType.Base64,
-            });
+            // const base64 = await FileSystem.readAsStringAsync(sourceUri, {
+            //     encoding: FileSystem.EncodingType.Base64,
+            // });
 
-            await FileSystem.writeAsStringAsync(destinationUri, base64, {
-                encoding: FileSystem.EncodingType.Base64,
-            });
+            // await FileSystem.writeAsStringAsync(destinationUri, base64, {
+            //     encoding: FileSystem.EncodingType.Base64,
+            // });
 
-            setVideoRecordingPath(destinationUri);
-            addLog(`MP4 saved successfully: ${fileName}`);
+            // setVideoRecordingPath(destinationUri);
+            // addLog(`MP4 saved successfully: ${fileName}`);
         } catch (error) {
             setIsVideoRecording(false);
             addLog(`Video recording stop error: ${String(error)}`);
