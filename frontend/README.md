@@ -955,3 +955,36 @@ keerthana@Mac-506 frontend % open -a "Google Chrome" ~/Desktop/webrtc-test.html
 </body>
 
 </html>
+
+* Created webrtc-test.html as a lightweight second participant so you can test your iOS group call and screen sharing without needing a second physical phone.
+
+It works by using Chrome's built-in camera/screen APIs (getUserMedia / getDisplayMedia) and Socket.IO to connect to your Node.js signaling server, establishing a direct peer-to-peer WebRTC tunnel with your iOS app to exchange live camera and screen streams simultaneously.
+
+## IOS ScreenShot Command:
+keerthana@Keerthanas-MacBook-Air frontend % xcrun simctl io booted screenshot ~/Desktop/simulator-shot.png
+
+### Android Command:
+keerthana@Mac-745 frontend % npx eas-cli build -p android --profile preview
+
+* Local Apk get command:
+keerthana@Mac-745 frontend % eas build --platform android --profile preview --local
+
+* Expo Apk get command:
+keerthana@Mac-745 frontend % eas build --platform android --profile preview
+
+* Screenshot Command:
+keerthana@Mac-745 frontend % adb -s emulator-5554 shell input keyevent 120
+ - Before this give **keerthana@Mac-745 frontend % adb devices** to get the emulator what is running
+
+#### Ngrok commands:
+keerthana@Mac-745 frontend % curl -i "https://steersman-proven-vacancy.ngrok-free.dev/socket.io/?EIO=4&transport=polling"
+keerthana@Mac-745 frontend % adb shell ping -c 2 steersman-proven-vacancy.ngrok-free.dev
+
+* Server side run command:
+keerthana@Mac-745 frontend % ngrok http 3000  
+
+##### General Run command:
+npx expo run:android
+npx expo run:ios
+npx expo run:ios --no-build-cache
+npx expo run:android --no-build

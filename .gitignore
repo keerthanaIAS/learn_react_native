@@ -39,8 +39,4 @@ yarn-error.*
 
 example
 
-# Generated native projects (Expo CNG)
-# frontend/android/
-# frontend/ios/
-
 .env

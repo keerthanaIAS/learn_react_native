@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import React
 
 @objc(ScreenSecurity)
 class ScreenSecurity: RCTEventEmitter {
@@ -74,33 +75,33 @@ class ScreenSecurity: RCTEventEmitter {
 
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(handleScreenCaptureChanged),
+            selector: #selector(handleScreenCaptureChanged(_:)),
             name: UIScreen.capturedDidChangeNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(handleWillResignActive),
+            selector: #selector(handleWillResignActive(_:)),
             name: UIApplication.willResignActiveNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(handleDidBecomeActive),
+            selector: #selector(handleDidBecomeActive(_:)),
             name: UIApplication.didBecomeActiveNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
             self,
-            selector: #selector(handleUserDidTakeScreenshot),
+            selector: #selector(handleUserDidTakeScreenshot(_:)),
             name: UIApplication.userDidTakeScreenshotNotification,
             object: nil
         )
     }
 
-    @objc private func handleScreenCaptureChanged() {
+    @objc private func handleScreenCaptureChanged(_ notification: Notification) {
         DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
+            guard let self = self, self.isSecureEnabled else { return }
             let captured = self.currentScreenCapturedState()
             if self.hasListeners {
                 self.sendEvent(withName: "onScreenCaptureChanged", body: ["captured": captured])
@@ -109,20 +110,20 @@ class ScreenSecurity: RCTEventEmitter {
         }
     }
 
-    @objc private func handleWillResignActive() {
+    @objc private func handleWillResignActive(_ notification: Notification) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.isSecureEnabled else { return }
             self.showPrivacyShield(reason: "Protected Screen")
         }
     }
 
-    @objc private func handleDidBecomeActive() {
+    @objc private func handleDidBecomeActive(_ notification: Notification) {
         DispatchQueue.main.async { [weak self] in
             self?.updatePrivacyShield()
         }
     }
 
-    @objc private func handleUserDidTakeScreenshot() {
+    @objc private func handleUserDidTakeScreenshot(_ notification: Notification) {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.isSecureEnabled else { return }
             if self.hasListeners {
@@ -180,6 +181,7 @@ class ScreenSecurity: RCTEventEmitter {
         ])
 
         window.addSubview(shield)
+        window.bringSubviewToFront(shield)
         privacyShieldView = shield
     }
 

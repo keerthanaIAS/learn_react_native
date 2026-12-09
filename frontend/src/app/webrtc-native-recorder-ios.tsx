@@ -138,6 +138,7 @@ export default function WebRTCNativeRecorderIOSDemo() {
     const [screenSharingUserId, setScreenSharingUserId] = useState<string | null>(null);
     const [isScreenSharing, setIsScreenSharing] = useState(false);
     const [isSecureScreen, setIsSecureScreen] = useState(false);
+    const [securityBanner, setSecurityBanner] = useState<string | null>(null);
     const screenStreamRef = useRef<any>(null);
     const originalVideoTracksRef = useRef<any>(new Map());
 
@@ -931,26 +932,58 @@ export default function WebRTCNativeRecorderIOSDemo() {
         };
     }, []);
 
+    // Banking-style iOS ScreenSecurity listener:
+    // 1. App switcher privacy shield
+    // 2. Post-screenshot warning banner & log
+    // 3. Screen recording / mirroring privacy shield
+    // 4. Masked UI for sensitive fields while Secure Screen is ON
     useEffect(() => {
-        if (Platform.OS !== 'ios' || !ScreenSecurity) return;
-
-        if (isSecureScreen) {
-            ScreenSecurity.enableSecureScreen();
-        } else {
-            ScreenSecurity.disableSecureScreen();
+        if (Platform.OS !== 'ios' || !ScreenSecurity) {
+            setSecurityBanner(null);
+            return;
         }
 
         const emitter = new NativeEventEmitter(ScreenSecurity);
-        const screenshotSub = emitter.addListener('onScreenshotTaken', () => {
-            addLog('Security alert: Screenshot detected on iOS');
-        });
-        const captureSub = emitter.addListener('onScreenCaptureChanged', (event: { captured?: boolean }) => {
+
+        const screenshotSub = emitter.addListener(
+            'onScreenshotTaken',
+            () => {
+                const msg =
+                    '⚠️ Security Warning: Screenshot detected. Sensitive fields are masked while Secure Screen is ON.';
+                setSecurityBanner(msg);
+                addLog(msg);
+            }
+        );
+
+        const captureSub = emitter.addListener(
+            'onScreenCaptureChanged',
+            (event: { captured?: boolean }) => {
+                if (event?.captured) {
+                    setSecurityBanner(
+                        '⚠️ Screen recording / mirroring active — privacy shield enabled.'
+                    );
+                    addLog(
+                        'Screen recording/mirroring detected. Privacy shield activated.'
+                    );
+                } else {
+                    setSecurityBanner(null);
+                    addLog(
+                        'Screen recording/mirroring stopped. Privacy shield removed.'
+                    );
+                }
+            }
+        );
+
+        if (isSecureScreen) {
+            ScreenSecurity.enableSecureScreen();
             addLog(
-                event?.captured
-                    ? 'Security alert: Screen recording / mirroring started (shield active)'
-                    : 'Screen recording / mirroring ended'
+                'iOS Secure Screen enabled (App Switcher shield + Masked UI active)'
             );
-        });
+        } else {
+            ScreenSecurity.disableSecureScreen();
+            setSecurityBanner(null);
+            addLog('iOS Secure Screen disabled');
+        }
 
         return () => {
             screenshotSub.remove();
@@ -964,11 +997,21 @@ export default function WebRTCNativeRecorderIOSDemo() {
             <Text style={styles.heading}>WebRTC Group Call (iOS Native Swift)</Text>
             <Text style={styles.status}>{status}</Text>
 
+            {securityBanner && (
+                <View style={styles.securityBanner}>
+                    <Text style={styles.securityBannerText}>{securityBanner}</Text>
+                    <Pressable onPress={() => setSecurityBanner(null)}>
+                        <Text style={styles.securityDismissText}>Dismiss</Text>
+                    </Pressable>
+                </View>
+            )}
+
             <TextInput
                 style={styles.input}
                 value={roomId}
                 onChangeText={setRoomId}
                 placeholder="Enter Room ID"
+                secureTextEntry={isSecureScreen}
             />
 
             {/* 1. TOP STAGE: Shown ONLY when someone (you or a remote user) is sharing */}
@@ -978,7 +1021,7 @@ export default function WebRTCNativeRecorderIOSDemo() {
                 const presenterStreams = !isLocalPresenter
                     ? remoteStreams.filter(item => item.userId === screenSharingUserId)
                     : [];
-                const remotePresenter = presenterStreams.length > 0
+                const remotePresenter = presenterStreams.length > 1
                     ? presenterStreams[presenterStreams.length - 1]
                     : null;
 
@@ -1004,8 +1047,17 @@ export default function WebRTCNativeRecorderIOSDemo() {
                                 style={styles.video}
                                 objectFit="contain"
                             />
+                            {isSecureScreen && (
+                                <View style={styles.videoPrivacyMask}>
+                                    <Text style={styles.videoPrivacyMaskText}>
+                                        🔒 Screen Share Hidden (Secure Mode)
+                                    </Text>
+                                </View>
+                            )}
                             <Text style={styles.stageBadge}>
-                                {remotePresenter.userId} is presenting
+                                {isSecureScreen
+                                    ? 'Participant (Masked) is presenting'
+                                    : `${remotePresenter.userId} is presenting`}
                             </Text>
                         </View>
                     );
@@ -1035,7 +1087,7 @@ export default function WebRTCNativeRecorderIOSDemo() {
                 const screenStreamKey =
                     presenterStreams.length > 1
                         ? presenterStreams[presenterStreams.length - 1].key
-                        : presenterStreams[0]?.key;
+                        : undefined;
 
                 const visibleCameraStreams = remoteStreams.filter(item => item.key !== screenStreamKey);
 
@@ -1055,7 +1107,16 @@ export default function WebRTCNativeRecorderIOSDemo() {
                                         style={styles.video}
                                         objectFit="cover"
                                     />
-                                    <Text style={styles.participantName}>{selectedUserId}</Text>
+                                    {isSecureScreen && (
+                                        <View style={styles.videoPrivacyMask}>
+                                            <Text style={styles.videoPrivacyMaskText}>
+                                                🔒 Video Hidden (Secure Mode)
+                                            </Text>
+                                        </View>
+                                    )}
+                                    <Text style={styles.participantName}>
+                                        {isSecureScreen ? 'Participant (Masked)' : selectedUserId}
+                                    </Text>
                                     <Pressable
                                         style={styles.backToGridButton}
                                         onPress={() => setSelectedUserId(null)}
@@ -1079,7 +1140,16 @@ export default function WebRTCNativeRecorderIOSDemo() {
                                             style={styles.video}
                                             objectFit="cover"
                                         />
-                                        <Text style={styles.participantName}>{item.userId}</Text>
+                                        {isSecureScreen && (
+                                            <View style={styles.videoPrivacyMask}>
+                                                <Text style={styles.videoPrivacyMaskText}>
+                                                    🔒 Video Hidden
+                                                </Text>
+                                            </View>
+                                        )}
+                                        <Text style={styles.participantName}>
+                                            {isSecureScreen ? 'Participant (Masked)' : item.userId}
+                                        </Text>
                                         <Text style={styles.selectHint}>Tap to enlarge</Text>
                                     </Pressable>
                                 ))}
@@ -1115,7 +1185,7 @@ export default function WebRTCNativeRecorderIOSDemo() {
 
             {raisedHands.map(userId => (
                 <Text key={userId} style={styles.handText}>
-                    ✋ {userId}
+                    ✋ {isSecureScreen ? 'Participant (Masked)' : userId}
                 </Text>
             ))}
 
@@ -1129,11 +1199,15 @@ export default function WebRTCNativeRecorderIOSDemo() {
                             <Text style={styles.messageSender}>
                                 {item.userId === socketRef.current?.id
                                     ? 'You'
-                                    : item.userId}
+                                    : isSecureScreen
+                                        ? 'Participant (Masked)'
+                                        : item.userId}
                             </Text>
 
                             <Text style={styles.messageText}>
-                                {item.message}
+                                {isSecureScreen
+                                    ? '•••••••• (Hidden in Secure Mode)'
+                                    : item.message}
                             </Text>
 
                             <Text style={styles.messageTime}>
@@ -1313,6 +1387,28 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         color: '#2563eb',
         marginVertical: 8,
+    },
+    securityBanner: {
+        backgroundColor: '#fef2f2',
+        borderWidth: 1,
+        borderColor: '#dc2626',
+        borderRadius: 8,
+        padding: 10,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 8,
+    },
+    securityBannerText: {
+        color: '#991b1b',
+        fontSize: 12,
+        fontWeight: 'bold',
+        flex: 1,
+    },
+    securityDismissText: {
+        color: '#dc2626',
+        fontSize: 12,
+        fontWeight: 'bold',
     },
     input: {
         borderWidth: 1,
@@ -1506,5 +1602,22 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
         justifyContent: 'center',
         alignItems: 'center',
+    },
+    videoPrivacyMask: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        backgroundColor: '#0f172a',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 12,
+    },
+    videoPrivacyMaskText: {
+        color: '#f8fafc',
+        fontSize: 13,
+        fontWeight: 'bold',
+        textAlign: 'center',
     },
 });
