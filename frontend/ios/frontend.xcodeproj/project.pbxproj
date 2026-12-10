@@ -10,16 +10,16 @@
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		26BA694BB344F7FE39879E6C /* libPods-frontend.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 88A0734E64CAF8380D25D2A5 /* libPods-frontend.a */; };
 		3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */; };
+		863DD1976E8C490AA5DFEEBC /* NativeAudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1C5B2090EF44BEB857F02F /* NativeAudioRecorder.swift */; };
+		9D4468B868DD4DCAAA3E7CF7 /* ScreenShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2701D0A081C449D9637B606 /* ScreenShare.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* ScreenSecurity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F708192A3B4C5 /* ScreenSecurity.swift */; };
 		B7822CBB9973555347048993 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D7EB03FE59ADE0950EEE100B /* PrivacyInfo.xcprivacy */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
 		CFD2BBAED8D6DDD8EF2937EF /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDAAB128D3CDCE47FE534860 /* ExpoModulesProvider.swift */; };
+		DDD29A581E77424DBA855A6B /* FullScreenRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC15B9213DA6442A83EB1C82 /* FullScreenRecorder.swift */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 		F11748442D0307B40044C1D9 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748432D0307B40044C1D9 /* SceneDelegate.swift */; };
-		DDD29A581E77424DBA855A6B /* FullScreenRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC15B9213DA6442A83EB1C82 /* FullScreenRecorder.swift */; };
-		863DD1976E8C490AA5DFEEBC /* NativeAudioRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1C5B2090EF44BEB857F02F /* NativeAudioRecorder.swift */; };
 		FFFE491FD9EC49D68E2B26F9 /* NativeModulesBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = 90D07127DC8143658B1070F5 /* NativeModulesBridge.m */; };
-		029005396F2D41BA90991C9A /* ScreenSecurity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C6801942F234CD88103831E /* ScreenSecurity.swift */; };
-		9D4468B868DD4DCAAA3E7CF7 /* ScreenShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2701D0A081C449D9637B606 /* ScreenShare.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,21 +27,21 @@
 		13B07F961A680F5B00A75B9A /* frontend.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = frontend.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = frontend/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = frontend/Info.plist; sourceTree = "<group>"; };
+		1A2B3C4D5E6F708192A3B4C5 /* ScreenSecurity.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = ScreenSecurity.swift; path = frontend/NativeModules/ScreenSecurity.swift; sourceTree = "<group>"; };
 		3C37F1AE9291322E2C6FB210 /* Pods-frontend.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-frontend.debug.xcconfig"; path = "Target Support Files/Pods-frontend/Pods-frontend.debug.xcconfig"; sourceTree = "<group>"; };
+		7F1C5B2090EF44BEB857F02F /* NativeAudioRecorder.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = NativeAudioRecorder.swift; path = frontend/NativeModules/NativeAudioRecorder.swift; sourceTree = "<group>"; };
 		88A0734E64CAF8380D25D2A5 /* libPods-frontend.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-frontend.a"; sourceTree = BUILT_PRODUCTS_DIR; };
+		90D07127DC8143658B1070F5 /* NativeModulesBridge.m */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.c.objc; name = NativeModulesBridge.m; path = frontend/NativeModules/NativeModulesBridge.m; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = frontend/SplashScreen.storyboard; sourceTree = "<group>"; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
+		CC15B9213DA6442A83EB1C82 /* FullScreenRecorder.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = FullScreenRecorder.swift; path = frontend/NativeModules/FullScreenRecorder.swift; sourceTree = "<group>"; };
 		D7EB03FE59ADE0950EEE100B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; name = PrivacyInfo.xcprivacy; path = frontend/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = frontend/AppDelegate.swift; sourceTree = "<group>"; };
 		F11748432D0307B40044C1D9 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = frontend/SceneDelegate.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* frontend-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "frontend-Bridging-Header.h"; path = "frontend/frontend-Bridging-Header.h"; sourceTree = "<group>"; };
+		F2701D0A081C449D9637B606 /* ScreenShare.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = ScreenShare.swift; path = frontend/NativeModules/ScreenShare.swift; sourceTree = "<group>"; };
 		FDAAB128D3CDCE47FE534860 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-frontend/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
-		CC15B9213DA6442A83EB1C82 /* FullScreenRecorder.swift */ = {isa = PBXFileReference; name = "FullScreenRecorder.swift"; path = "frontend/NativeModules/FullScreenRecorder.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
-		7F1C5B2090EF44BEB857F02F /* NativeAudioRecorder.swift */ = {isa = PBXFileReference; name = "NativeAudioRecorder.swift"; path = "frontend/NativeModules/NativeAudioRecorder.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
-		90D07127DC8143658B1070F5 /* NativeModulesBridge.m */ = {isa = PBXFileReference; name = "NativeModulesBridge.m"; path = "frontend/NativeModules/NativeModulesBridge.m"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; explicitFileType = undefined; includeInIndex = 0; };
-		2C6801942F234CD88103831E /* ScreenSecurity.swift */ = {isa = PBXFileReference; name = "ScreenSecurity.swift"; path = "frontend/NativeModules/ScreenSecurity.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
-		F2701D0A081C449D9637B606 /* ScreenShare.swift */ = {isa = PBXFileReference; name = "ScreenShare.swift"; path = "frontend/NativeModules/ScreenShare.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,8 +78,8 @@
 				CC15B9213DA6442A83EB1C82 /* FullScreenRecorder.swift */,
 				7F1C5B2090EF44BEB857F02F /* NativeAudioRecorder.swift */,
 				90D07127DC8143658B1070F5 /* NativeModulesBridge.m */,
-				2C6801942F234CD88103831E /* ScreenSecurity.swift */,
 				F2701D0A081C449D9637B606 /* ScreenShare.swift */,
+				1A2B3C4D5E6F708192A3B4C5 /* ScreenSecurity.swift */,
 			);
 			name = frontend;
 			sourceTree = "<group>";
@@ -439,8 +439,8 @@
 				DDD29A581E77424DBA855A6B /* FullScreenRecorder.swift in Sources */,
 				863DD1976E8C490AA5DFEEBC /* NativeAudioRecorder.swift in Sources */,
 				FFFE491FD9EC49D68E2B26F9 /* NativeModulesBridge.m in Sources */,
-				029005396F2D41BA90991C9A /* ScreenSecurity.swift in Sources */,
 				9D4468B868DD4DCAAA3E7CF7 /* ScreenShare.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* ScreenSecurity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -580,8 +580,8 @@
 				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
-				USE_HERMES = true;
 				SWIFT_OBJC_BRIDGING_HEADER = "frontend/frontend-Bridging-Header.h";
+				USE_HERMES = true;
 			};
 			name = Debug;
 		};
@@ -644,9 +644,9 @@
 				PODFILE_DIR = "$(SRCROOT)";
 				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "frontend/frontend-Bridging-Header.h";
 				USE_HERMES = true;
 				VALIDATE_PRODUCT = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "frontend/frontend-Bridging-Header.h";
 			};
 			name = Release;
 		};

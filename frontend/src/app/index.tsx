@@ -302,6 +302,20 @@ const categories: {
           route: '/webrtc-native-recorder-ios',
           color: '#2563eb',
         },
+        {
+          title: 'iOS Secure Details',
+          subtitle: 'Hide content in screenshots',
+          icon: 'lock-closed-outline',
+          route: '/ios-secure-details-screen',
+          color: '#c6d639ff',
+        },
+        {
+          title: 'Image Caching',
+          subtitle: 'Memory and disk cache',
+          icon: 'images-outline',
+          route: '/image-cache-demo',
+          color: '#FF9800',
+        },
       ]
     }
     // {
