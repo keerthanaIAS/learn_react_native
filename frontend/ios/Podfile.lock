@@ -3,6 +3,8 @@ PODS:
     - ReactNativeDependencies
   - DoubleConversion (1.1.6):
     - ReactNativeDependencies
+  - EASClient (58.0.2):
+    - ExpoModulesCore
   - EXConstants (58.0.16):
     - ExpoModulesCore
   - EXJSONUtils (58.0.1)
@@ -243,6 +245,36 @@ PODS:
     - React-RCTFabric
   - ExpoWebBrowser (58.1.0):
     - ExpoModulesCore
+  - EXStructuredHeaders (58.0.1)
+  - EXUpdates (58.0.23):
+    - EASClient
+    - EXManifests
+    - ExpoModulesCore
+    - EXStructuredHeaders
+    - EXUpdatesInterface
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - ReachabilitySwift
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - EXUpdatesInterface (58.0.1):
     - ExpoModulesCore
   - fast_float (8.0.0):
@@ -300,6 +332,7 @@ PODS:
     - FBLazyVector (= 0.88.2)
     - RCTRequired (= 0.88.2)
     - React-Core (= 0.88.2)
+  - ReachabilitySwift (5.2.4)
   - React (0.88.2):
     - React-Core (= 0.88.2)
     - React-Core/DevSupport (= 0.88.2)
@@ -1668,6 +1701,29 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - react-native-netinfo (12.0.1):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - react-native-razorpay (3.0.0):
     - hermes-engine
     - razorpay-pod
@@ -2467,6 +2523,7 @@ PODS:
 DEPENDENCIES:
   - boost (from `build/rndeps-facades/boost`)
   - DoubleConversion (from `build/rndeps-facades/DoubleConversion`)
+  - EASClient (from `../node_modules/expo-eas-client/ios`)
   - EXConstants (from `../node_modules/expo-constants/ios`)
   - EXJSONUtils (from `../node_modules/expo-json-utils/ios`)
   - EXManifests (from `../node_modules/expo-manifests/ios`)
@@ -2518,6 +2575,8 @@ DEPENDENCIES:
   - ExpoSystemUI (from `../node_modules/expo-system-ui/ios`)
   - "ExpoUI (from `../node_modules/@expo/ui/ios`)"
   - ExpoWebBrowser (from `../node_modules/expo-web-browser/ios`)
+  - EXStructuredHeaders (from `../node_modules/expo-structured-headers/ios`)
+  - EXUpdates (from `../node_modules/expo-updates/ios`)
   - EXUpdatesInterface (from `../node_modules/expo-updates-interface/ios`)
   - fast_float (from `build/rndeps-facades/fast_float`)
   - FBLazyVector (from `build/rncore-facades/FBLazyVector`)
@@ -2567,6 +2626,7 @@ DEPENDENCIES:
   - React-microtasksnativemodule (from `../node_modules/react-native/ReactCommon/react/nativemodule/microtasks`)
   - React-mutationobservernativemodule (from `../node_modules/react-native/ReactCommon/react/nativemodule/mutationobserver`)
   - react-native-maps (from `../node_modules/react-native-maps`)
+  - "react-native-netinfo (from `../node_modules/@react-native-community/netinfo`)"
   - react-native-razorpay (from `../node_modules/react-native-razorpay`)
   - react-native-safe-area-context (from `../node_modules/react-native-safe-area-context`)
   - react-native-webrtc (from `../node_modules/react-native-webrtc`)
@@ -2622,12 +2682,15 @@ SPEC REPOS:
     - JitsiWebRTC
     - razorpay-core-pod
     - razorpay-pod
+    - ReachabilitySwift
 
 EXTERNAL SOURCES:
   boost:
     :path: build/rndeps-facades/boost
   DoubleConversion:
     :path: build/rndeps-facades/DoubleConversion
+  EASClient:
+    :path: "../node_modules/expo-eas-client/ios"
   EXConstants:
     :path: "../node_modules/expo-constants/ios"
   EXJSONUtils:
@@ -2730,6 +2793,10 @@ EXTERNAL SOURCES:
     :path: "../node_modules/@expo/ui/ios"
   ExpoWebBrowser:
     :path: "../node_modules/expo-web-browser/ios"
+  EXStructuredHeaders:
+    :path: "../node_modules/expo-structured-headers/ios"
+  EXUpdates:
+    :path: "../node_modules/expo-updates/ios"
   EXUpdatesInterface:
     :path: "../node_modules/expo-updates-interface/ios"
   fast_float:
@@ -2827,6 +2894,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon/react/nativemodule/mutationobserver"
   react-native-maps:
     :path: "../node_modules/react-native-maps"
+  react-native-netinfo:
+    :path: "../node_modules/@react-native-community/netinfo"
   react-native-razorpay:
     :path: "../node_modules/react-native-razorpay"
   react-native-safe-area-context:
@@ -2929,6 +2998,7 @@ EXTERNAL SOURCES:
 SPEC CHECKSUMS:
   boost: 8502bfdc46e2804408af2e163049ece181009af4
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
+  EASClient: 672e41a9aa3481e4f4efbea7fc001573d9a7fa85
   EXConstants: aeda76f4be923fc719522ae162dd0b8c6483f9cc
   EXJSONUtils: d59bf6b18639752631a81818559b2675a46f99e2
   EXManifests: b0b83ad894166f7e080b18814c5e73aed46e366e
@@ -2980,6 +3050,8 @@ SPEC CHECKSUMS:
   ExpoSystemUI: bfbae2409cccd81019ac00a8f57a8724f0534cfd
   ExpoUI: ad7d7c9e47f1ba9fef100dfd26f018c2ff859fc8
   ExpoWebBrowser: f70b404ac8e3a522e0757cb2b64b175e01cc47c5
+  EXStructuredHeaders: d38b81fb2ff838c15bf28135deb247e76293d2b9
+  EXUpdates: c83741ef6dba6f95c220e2e0a16ab11fbcdc8d7d
   EXUpdatesInterface: 1c6a522d0eb0485f4de3fa55d0316288763b3f10
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4
   FBLazyVector: cda44267cd9e00fbd5ee24a235285661196430b9
@@ -2996,6 +3068,7 @@ SPEC CHECKSUMS:
   RCTSwiftUI: 17aac1b2ee570a588c163462ede2daf0bbbb6a3b
   RCTSwiftUIWrapper: 49ac596f47e9f62946fc74a61bfcbf88e4a744a7
   RCTTypeSafety: b7db71768dc654cda920fe44a78119ba0f1cdd37
+  ReachabilitySwift: 32793e867593cfc1177f5d16491e3a197d2fccda
   React: 688ddd5d52db057ccf2f8151f951da6eb7314325
   React-bridging: 4eaf834aeec2aff7907d79346637eb53b0d88a60
   React-callinvoker: c506d8d10d1da88688ce5a2e76f6fa24ac03dde8
@@ -3031,6 +3104,7 @@ SPEC CHECKSUMS:
   React-microtasksnativemodule: f4a22f45bcc50620d8125ec65f6a9a5b5a64fe55
   React-mutationobservernativemodule: 99d454b54ece6ce25325cd5b14fcf5c5fbc43ab4
   react-native-maps: 123a214930bf78aa1c044a43dc861b985938e704
+  react-native-netinfo: 687391ecedb199c6d67fbc46c87cbae3277de967
   react-native-razorpay: 04b7c512a2eab5529f3ae3f09a7aeb463cf3d83f
   react-native-safe-area-context: 56700b839169ce88ffcec68c40447916fe512462
   react-native-webrtc: a00dc7b37cfe1cadf91ce293398f52a05ee07809

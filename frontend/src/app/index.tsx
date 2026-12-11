@@ -316,6 +316,13 @@ const categories: {
           route: '/image-cache-demo',
           color: '#FF9800',
         },
+        {
+          title: 'Network Connectivity',
+          subtitle: 'Online and offline detection',
+          icon: 'wifi-outline',
+          route: '/network-demo',
+          color: '#2196F3',
+        },
       ]
     }
     // {
