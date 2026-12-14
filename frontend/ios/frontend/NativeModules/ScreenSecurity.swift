@@ -2,6 +2,22 @@ import Foundation
 import UIKit
 import React
 
+private class SecureContainerField: UITextField {
+    override var canBecomeFirstResponder: Bool {
+        return false
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        for subview in subviews.reversed() {
+            let converted = subview.convert(point, from: self)
+            if let hit = subview.hitTest(converted, with: event) {
+                return hit
+            }
+        }
+        return nil
+    }
+}
+
 @objc(ScreenSecurity)
 class ScreenSecurity: RCTEventEmitter {
 
@@ -9,6 +25,9 @@ class ScreenSecurity: RCTEventEmitter {
     private var hasListeners = false
     private var privacyShieldView: UIView?
     private var observersRegistered = false
+
+    private var secureTextField: SecureContainerField?
+    private weak var protectedWindow: UIWindow?
 
     override static func requiresMainQueueSetup() -> Bool {
         return true
@@ -28,7 +47,10 @@ class ScreenSecurity: RCTEventEmitter {
 
     deinit {
         NotificationCenter.default.removeObserver(self)
+        disableWindowScreenshotProtection()
     }
+
+    // MARK: - React Native Exposed Methods
 
     @objc
     func enableSecureScreen() {
@@ -36,6 +58,7 @@ class ScreenSecurity: RCTEventEmitter {
             guard let self = self else { return }
             self.isSecureEnabled = true
             self.registerObserversIfNeeded()
+            self.enableWindowScreenshotProtection()
             self.updatePrivacyShield()
         }
     }
@@ -45,6 +68,7 @@ class ScreenSecurity: RCTEventEmitter {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             self.isSecureEnabled = false
+            self.disableWindowScreenshotProtection()
             self.hidePrivacyShield()
         }
     }
@@ -68,6 +92,56 @@ class ScreenSecurity: RCTEventEmitter {
             resolve(self?.currentScreenCapturedState() ?? false)
         }
     }
+
+    // MARK: - Screenshot Blackout Protection
+
+    private func enableWindowScreenshotProtection() {
+        guard secureTextField == nil,
+              let window = activeKeyWindow(),
+              let rootView = window.rootViewController?.view else { return }
+
+        let field = SecureContainerField(frame: window.bounds)
+        field.isSecureTextEntry = true
+        field.isUserInteractionEnabled = true
+        field.backgroundColor = .clear
+        field.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        field.layoutIfNeeded()
+
+        guard let secureContainer = field.subviews.first(where: {
+            String(describing: type(of: $0)).contains("Canvas")
+        }) ?? field.subviews.first else {
+            return
+        }
+
+        secureContainer.subviews.forEach { $0.removeFromSuperview() }
+        secureContainer.isUserInteractionEnabled = true
+        secureContainer.frame = window.bounds
+        secureContainer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+
+        window.insertSubview(field, at: 0)
+        secureContainer.addSubview(rootView)
+        rootView.frame = secureContainer.bounds
+        rootView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+
+        self.secureTextField = field
+        self.protectedWindow = window
+    }
+
+    private func disableWindowScreenshotProtection() {
+        guard let field = secureTextField,
+              let window = protectedWindow,
+              let rootView = window.rootViewController?.view else { return }
+
+        window.insertSubview(rootView, at: 0)
+        rootView.frame = window.bounds
+        rootView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+
+        field.removeFromSuperview()
+        secureTextField = nil
+        protectedWindow = nil
+    }
+
+    // MARK: - Observers & Privacy Shield
 
     private func registerObserversIfNeeded() {
         guard !observersRegistered else { return }

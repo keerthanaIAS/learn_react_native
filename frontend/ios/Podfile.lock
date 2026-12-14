@@ -132,6 +132,9 @@ PODS:
     - ExpoModulesCore
   - ExpoAudio (58.0.12):
     - ExpoModulesCore
+  - ExpoBackgroundTask (58.0.14):
+    - ExpoModulesCore
+    - ExpoTaskManager
   - ExpoBattery (58.0.4):
     - ExpoModulesCore
   - ExpoCamera (58.0.14):
@@ -239,6 +242,9 @@ PODS:
     - ExpoModulesCore
   - ExpoSystemUI (58.0.7):
     - ExpoModulesCore
+  - ExpoTaskManager (58.0.15):
+    - ExpoModulesCore
+    - UMAppLoader
   - ExpoUI (58.1.1):
     - ExpoModulesCore
     - ExpoModulesWorklets
@@ -2517,6 +2523,7 @@ PODS:
     - Yoga
   - SocketRocket (0.7.1):
     - ReactNativeDependencies
+  - UMAppLoader (58.0.2)
   - Yoga (0.0.0):
     - React-Core-prebuilt
 
@@ -2535,6 +2542,7 @@ DEPENDENCIES:
   - ExpoApplication (from `../node_modules/expo-application/ios`)
   - ExpoAsset (from `../node_modules/expo-asset/ios`)
   - ExpoAudio (from `../node_modules/expo-audio/ios`)
+  - ExpoBackgroundTask (from `../node_modules/expo-background-task/ios`)
   - ExpoBattery (from `../node_modules/expo-battery/ios`)
   - ExpoCamera (from `../node_modules/expo-camera/ios/ExpoCamera.podspec`)
   - ExpoCameraBarcodeScanning (from `../node_modules/expo-camera/ios/ExpoCameraBarcodeScanning.podspec`)
@@ -2573,6 +2581,7 @@ DEPENDENCIES:
   - ExpoStatusBar (from `../node_modules/expo-status-bar/ios`)
   - ExpoSymbols (from `../node_modules/expo-symbols/ios`)
   - ExpoSystemUI (from `../node_modules/expo-system-ui/ios`)
+  - ExpoTaskManager (from `../node_modules/expo-task-manager/ios`)
   - "ExpoUI (from `../node_modules/@expo/ui/ios`)"
   - ExpoWebBrowser (from `../node_modules/expo-web-browser/ios`)
   - EXStructuredHeaders (from `../node_modules/expo-structured-headers/ios`)
@@ -2675,6 +2684,7 @@ DEPENDENCIES:
   - "RNSentry (from `../node_modules/@sentry/react-native`)"
   - RNWorklets (from `../node_modules/react-native-worklets`)
   - SocketRocket (from `build/rndeps-facades/SocketRocket`)
+  - UMAppLoader (from `../node_modules/unimodules-app-loader/ios`)
   - Yoga (from `build/rncore-facades/Yoga`)
 
 SPEC REPOS:
@@ -2713,6 +2723,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-asset/ios"
   ExpoAudio:
     :path: "../node_modules/expo-audio/ios"
+  ExpoBackgroundTask:
+    :path: "../node_modules/expo-background-task/ios"
   ExpoBattery:
     :path: "../node_modules/expo-battery/ios"
   ExpoCamera:
@@ -2789,6 +2801,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-symbols/ios"
   ExpoSystemUI:
     :path: "../node_modules/expo-system-ui/ios"
+  ExpoTaskManager:
+    :path: "../node_modules/expo-task-manager/ios"
   ExpoUI:
     :path: "../node_modules/@expo/ui/ios"
   ExpoWebBrowser:
@@ -2992,6 +3006,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-worklets"
   SocketRocket:
     :path: build/rndeps-facades/SocketRocket
+  UMAppLoader:
+    :path: "../node_modules/unimodules-app-loader/ios"
   Yoga:
     :path: build/rncore-facades/Yoga
 
@@ -3010,6 +3026,7 @@ SPEC CHECKSUMS:
   ExpoApplication: c83355b2f69f996b5d26b64fef39228e7f1e1208
   ExpoAsset: eda9e4844b55b78d4e71a0e2de767a038f3a0806
   ExpoAudio: 04b22b00783fe443c15121138f827b808fdf8c71
+  ExpoBackgroundTask: 0862cdf236e8f03b1fe9a18a0d29280c25995e78
   ExpoBattery: c6388d95a361634c0c342ac0f30c4cbf78f90261
   ExpoCamera: 5d9ae8e9c52e102d9a21b2a903478dcd79ce3ddc
   ExpoCameraBarcodeScanning: 31cb394606255ac478b9c33929e6b0a8f6c0925d
@@ -3048,6 +3065,7 @@ SPEC CHECKSUMS:
   ExpoStatusBar: 2c483956629695fe37c84629ba590c7e5025a8b0
   ExpoSymbols: 43a42871f937948a752814aaf3b0f9f0957a71c6
   ExpoSystemUI: bfbae2409cccd81019ac00a8f57a8724f0534cfd
+  ExpoTaskManager: 7b8d9ff94f26d7284d46757c4be98bb6d547f7df
   ExpoUI: ad7d7c9e47f1ba9fef100dfd26f018c2ff859fc8
   ExpoWebBrowser: f70b404ac8e3a522e0757cb2b64b175e01cc47c5
   EXStructuredHeaders: d38b81fb2ff838c15bf28135deb247e76293d2b9
@@ -3153,6 +3171,7 @@ SPEC CHECKSUMS:
   RNSentry: 51f94314babe09c5dcf56d0540b5d1705f576ae3
   RNWorklets: 488806637a21eb17812a48dadca7cb8c698c8cfd
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
+  UMAppLoader: 813e4d172a12484f5bb149d9e99b1e7c11ae0b0c
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
 PODFILE CHECKSUM: 97d0d2dde9ba4e8dd8b01d4591053b2bfa18fab3

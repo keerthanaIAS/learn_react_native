@@ -32,10 +32,8 @@ RCT_EXTERN_METHOD(isRecording:(RCTPromiseResolveBlock)resolve
 
 RCT_EXTERN_METHOD(enableSecureScreen)
 RCT_EXTERN_METHOD(disableSecureScreen)
-
 RCT_EXTERN_METHOD(isSecureScreenEnabled:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
-
 RCT_EXTERN_METHOD(isScreenCaptured:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 

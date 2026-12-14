@@ -251,6 +251,27 @@ const categories: {
           icon: 'image-outline',
           route: '/compression-demo',
           color: '#FF9800',
+        },
+        {
+          title: 'Image Caching',
+          subtitle: 'Memory and disk cache',
+          icon: 'images-outline',
+          route: '/image-cache-demo',
+          color: '#FF9800',
+        },
+        {
+          title: 'Network Connectivity',
+          subtitle: 'Online and offline detection',
+          icon: 'wifi-outline',
+          route: '/network-demo',
+          color: '#2196F3',
+        },
+        {
+          title: 'Background Task Demo',
+          subtitle: 'Background task demo',
+          icon: 'sync-outline',
+          route: '/background-task-demo',
+          color: '#2196F3',
         }
       ],
     },
@@ -310,19 +331,12 @@ const categories: {
           color: '#c6d639ff',
         },
         {
-          title: 'Image Caching',
-          subtitle: 'Memory and disk cache',
-          icon: 'images-outline',
-          route: '/image-cache-demo',
-          color: '#FF9800',
-        },
-        {
-          title: 'Network Connectivity',
-          subtitle: 'Online and offline detection',
-          icon: 'wifi-outline',
-          route: '/network-demo',
-          color: '#2196F3',
-        },
+          title: 'iOS Screen Recording/Mirroring Test',
+          subtitle: 'Detect Screen Recording/Mirroring',
+          icon: 'lock-closed-outline',
+          route: '/screen-security-swift-demo',
+          color: '#dc49efff',
+        }
       ]
     }
     // {
