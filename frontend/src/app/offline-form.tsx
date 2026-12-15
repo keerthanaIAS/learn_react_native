@@ -10,11 +10,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
+    checkBackendOnline,
     FORMS_API_URL,
     loadFormsForDisplay,
     startAutoSync,
     StoredFormRecord,
     submitFormSmart,
+    syncToBackendApi,
 } from '../db/pouchMongoSync';
 import NetInfo from '@react-native-community/netinfo';
 
@@ -29,6 +31,8 @@ export default function OfflineFormScreen() {
     const [lastSubmittedRecord, setLastSubmittedRecord] =
         useState<StoredFormRecord | null>(null);
     const [submittedRecords, setSubmittedRecords] = useState<StoredFormRecord[]>([]);
+    const [isOnline, setIsOnline] = useState<boolean>(true);
+    const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
     const mountedRef = useRef(true);
 
@@ -67,6 +71,8 @@ export default function OfflineFormScreen() {
                 return;
             }
 
+            // Immediately reflect whether it saved online (MongoDB) or offline (PouchDB)
+            setIsOnline(result.savedTo === 'mongodb');
             setLastSubmittedRecord(result.record);
             setName('');
             setEmail('');
@@ -91,15 +97,40 @@ export default function OfflineFormScreen() {
 
     useEffect(() => {
         mountedRef.current = true;
-        void refreshRecords();
 
-        const stopSync = startAutoSync(FORMS_API_URL, () => {
-            void refreshRecords();
+        const checkAndSync = async () => {
+            const reachable = await checkBackendOnline(FORMS_API_URL);
+            if (!mountedRef.current) return;
+
+            setIsOnline(reachable);
+
+            if (reachable) {
+                setIsSyncing(true);
+                await syncToBackendApi(FORMS_API_URL);
+                await refreshRecords();
+                if (mountedRef.current) setIsSyncing(false);
+            }
+        };
+
+        void checkAndSync();
+
+        const unsubscribeNet = NetInfo.addEventListener((state) => {
+            if (!state.isConnected) {
+                setIsOnline(false);
+                setIsSyncing(false);
+            } else {
+                void checkAndSync();
+            }
         });
+
+        const intervalId = setInterval(() => {
+            void checkAndSync();
+        }, 4000);
 
         return () => {
             mountedRef.current = false;
-            stopSync();
+            unsubscribeNet();
+            clearInterval(intervalId);
         };
     }, [refreshRecords]);
 
@@ -107,9 +138,15 @@ export default function OfflineFormScreen() {
         return (
             <SafeAreaView style={styles.successContainer}>
                 <Text style={styles.successIcon}>✅</Text>
-                <Text style={styles.successTitle}>Form Submitted!</Text>
+                <Text style={styles.successTitle}>
+                    {lastSubmittedRecord?.synced
+                        ? 'Form Submitted Online!'
+                        : 'Saved Offline!'}
+                </Text>
                 <Text style={styles.successSubtitle}>
-                    Thank you. Your details have been saved successfully.
+                    {lastSubmittedRecord?.synced
+                        ? 'Your details have been saved directly to MongoDB.'
+                        : 'You are offline. Your form is saved locally and will sync automatically when back online.'}
                 </Text>
 
                 {lastSubmittedRecord && (
@@ -119,6 +156,12 @@ export default function OfflineFormScreen() {
                         </Text>
                         <Text style={styles.summaryText}>
                             Email: {lastSubmittedRecord.email || 'N/A'}
+                        </Text>
+                        <Text style={styles.summaryText}>
+                            Status:{' '}
+                            {lastSubmittedRecord.synced
+                                ? 'Synced to Server'
+                                : 'Pending Sync (Local PouchDB)'}
                         </Text>
                     </View>
                 )}
@@ -143,7 +186,35 @@ export default function OfflineFormScreen() {
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode="none"
             >
-                <Text style={styles.title}>User Details Form</Text>
+                <View style={styles.headerRow}>
+                    <Text style={styles.title}>User Details Form</Text>
+                    <View
+                        style={[
+                            styles.statusBadge,
+                            isOnline ? styles.onlineBadge : styles.offlineBadge,
+                        ]}
+                    >
+                        <View
+                            style={[
+                                styles.statusDot,
+                                isOnline ? styles.onlineDot : styles.offlineDot,
+                            ]}
+                        />
+                        <Text
+                            style={[
+                                styles.statusText,
+                                isOnline ? styles.onlineText : styles.offlineText,
+                            ]}
+                        >
+                            {isSyncing
+                                ? 'Syncing...'
+                                : isOnline
+                                    ? 'Online'
+                                    : 'Offline'}
+                        </Text>
+                    </View>
+                </View>
+
                 <Text style={styles.subtitle}>
                     Fill in your details below and tap submit.
                 </Text>
@@ -197,12 +268,27 @@ export default function OfflineFormScreen() {
 
                 {submittedRecords.map((item) => (
                     <View key={item.id} style={styles.card}>
-                        <Text style={styles.cardTitle}>
-                            {item.name}
-                            {item.email ? ` (${item.email})` : ''}
-                        </Text>
+                        <View style={styles.cardHeader}>
+                            <Text style={styles.cardTitle}>
+                                {item.name}
+                                {item.email ? ` (${item.email})` : ''}
+                            </Text>
+                            <Text
+                                style={[
+                                    styles.syncTag,
+                                    item.synced === false
+                                        ? styles.pendingTag
+                                        : styles.syncedTag,
+                                ]}
+                            >
+                                {item.synced === false ? 'Pending Sync' : 'Synced'}
+                            </Text>
+                        </View>
                         <Text style={styles.cardMeta}>
-                            Saved{item.createdAt ? ` • ${new Date(item.createdAt).toLocaleString()}` : ''}
+                            Saved
+                            {item.createdAt
+                                ? ` • ${new Date(item.createdAt).toLocaleString()}`
+                                : ''}
                         </Text>
                     </View>
                 ))}
@@ -259,4 +345,42 @@ const styles = StyleSheet.create({
         marginVertical: 8,
     },
     summaryText: { fontSize: 15, fontWeight: '600', color: '#111827' },
+    headerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginTop: 4,
+    },
+    statusBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 999,
+        gap: 6,
+    },
+    onlineBadge: { backgroundColor: '#DCFCE7' },
+    offlineBadge: { backgroundColor: '#FEE2E2' },
+    statusDot: { width: 8, height: 8, borderRadius: 4 },
+    onlineDot: { backgroundColor: '#16A34A' },
+    offlineDot: { backgroundColor: '#DC2626' },
+    statusText: { fontSize: 12, fontWeight: '700' },
+    onlineText: { color: '#15803D' },
+    offlineText: { color: '#B91C1C' },
+    cardHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 8,
+    },
+    syncTag: {
+        fontSize: 11,
+        fontWeight: '700',
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        borderRadius: 6,
+        overflow: 'hidden',
+    },
+    syncedTag: { backgroundColor: '#DCFCE7', color: '#15803D' },
+    pendingTag: { backgroundColor: '#FEF3C7', color: '#B45309' },
 });

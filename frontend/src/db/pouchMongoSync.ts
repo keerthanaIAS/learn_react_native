@@ -1,5 +1,5 @@
 import NetInfo from '@react-native-community/netinfo';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PouchDB from 'pouchdb-core';
 
@@ -37,7 +37,7 @@ function ReactNativeAsyncStorageAdapter(this: any, opts: any, callback: any) {
             .catch((err) => cb(err));
     };
 
-    this._get = (id: string, _opts: any, cb: any) => {
+    this._get = (id: string, opts: any, cb: any) => {
         AsyncStorage.getItem(`${docPrefix}${id}`)
             .then((raw) => {
                 if (!raw) {
@@ -47,7 +47,16 @@ function ReactNativeAsyncStorageAdapter(this: any, opts: any, callback: any) {
                     return cb(err);
                 }
                 const doc = JSON.parse(raw);
-                cb(null, { doc, metadata: { id, rev: doc._rev } });
+                const [seqStr, revHash] = String(doc._rev || '1-init').split('-');
+                const _revisions = doc._revisions || {
+                    start: Number(seqStr) || 1,
+                    ids: [revHash || 'init'],
+                };
+                const fullDoc = { ...doc, _revisions };
+                cb(null, {
+                    doc: opts?.revs ? fullDoc : doc,
+                    metadata: { id, rev: doc._rev, revs: _revisions },
+                });
             })
             .catch((err) => cb(err));
     };
@@ -62,7 +71,10 @@ function ReactNativeAsyncStorageAdapter(this: any, opts: any, callback: any) {
                 const existingRaw = await AsyncStorage.getItem(`${docPrefix}${id}`);
                 const existing = existingRaw ? JSON.parse(existingRaw) : null;
 
-                if (existing && item._rev && existing._rev !== item._rev) {
+                const isNewEditsFalse =
+                    req?.new_edits === false || _opts?.new_edits === false;
+
+                if (!isNewEditsFalse && existing && item._rev && existing._rev !== item._rev) {
                     const conflict: any = new Error('Document update conflict');
                     conflict.status = 409;
                     conflict.name = 'conflict';
@@ -70,16 +82,34 @@ function ReactNativeAsyncStorageAdapter(this: any, opts: any, callback: any) {
                     continue;
                 }
 
-                const nextSeq = existing?._rev
-                    ? Number(String(existing._rev).split('-')[0] || 0) + 1
-                    : 1;
-                const nextRev = `${nextSeq}-${Math.random().toString(36).slice(2, 10)}`;
+                const prevSeq = existing?._rev
+                    ? Number(String(existing._rev).split('-')[0] || 0)
+                    : 0;
+                const nextSeq = prevSeq + 1;
+                const newHash = Math.random().toString(36).slice(2, 10);
+                const nextRev = `${nextSeq}-${newHash}`;
+
+                const prevIds: string[] = existing?._revisions?.ids
+                    ? existing._revisions.ids
+                    : existing?._rev
+                        ? [String(existing._rev).split('-')[1] || 'init']
+                        : [];
+
+                const _revisions = {
+                    start: nextSeq,
+                    ids: [newHash, ...prevIds],
+                };
 
                 if (item._deleted) {
                     await AsyncStorage.removeItem(`${docPrefix}${id}`);
                     if (existing) meta.doc_count = Math.max(0, (meta.doc_count || 1) - 1);
                 } else {
-                    const savedDoc = { ...item, _id: id, _rev: nextRev };
+                    const savedDoc = {
+                        ...item,
+                        _id: id,
+                        _rev: nextRev,
+                        _revisions,
+                    };
                     await AsyncStorage.setItem(`${docPrefix}${id}`, JSON.stringify(savedDoc));
                     if (!existing) meta.doc_count = (meta.doc_count || 0) + 1;
                 }
@@ -117,7 +147,7 @@ function ReactNativeAsyncStorageAdapter(this: any, opts: any, callback: any) {
         })().catch((err) => cb(err));
     };
 
-    this._changes = () => ({ cancel: () => {} });
+    this._changes = () => ({ cancel: () => { } });
     this._close = (cb: any) => cb && cb();
     this._destroy = (cb: any) => {
         AsyncStorage.getAllKeys()
@@ -142,7 +172,10 @@ PouchDB.plugin(function (Pouch: any) {
     Pouch.adapter('rn-asyncstorage', ReactNativeAsyncStorageAdapter, true);
 });
 
-export const FORMS_API_URL = 'http://10.55.66.131:3000/api/forms';
+export const FORMS_API_URL =
+    Platform.OS === 'android'
+        ? 'http://10.0.2.2:3000/api/forms'
+        : 'http://localhost:3000/api/forms';
 
 export const localDB = new PouchDB('forms_db', {
     adapter: 'rn-asyncstorage',
@@ -158,6 +191,7 @@ export type StoredFormRecord = {
     name: string;
     email: string;
     createdAt: string;
+    synced: boolean;
 };
 
 export type SubmitFormResult = {
@@ -197,6 +231,27 @@ async function fetchWithTimeout(
     }
 }
 
+export async function markFormSyncedLocally(id: string) {
+    try {
+        const res = await localDB.allDocs({ include_docs: true });
+        const row = res.rows.find((r) => r.id === id);
+        const doc = row?.doc as any;
+        if (!doc) return;
+
+        await localDB.bulkDocs(
+            [
+                {
+                    ...doc,
+                    synced: true,
+                },
+            ],
+            { new_edits: false } as any
+        );
+    } catch (err) {
+        console.log('[Sync] Failed to mark synced locally:', err);
+    }
+}
+
 export async function checkBackendOnline(
     apiUrl: string = FORMS_API_URL
 ): Promise<boolean> {
@@ -209,10 +264,11 @@ export async function checkBackendOnline(
         const response = await fetchWithTimeout(
             getHealthUrl(apiUrl),
             { method: 'GET', cache: 'no-store' },
-            2500
+            5000
         );
         return response.ok;
-    } catch {
+    } catch (err) {
+        console.log('[Sync] Health check failed:', err);
         return false;
     }
 }
@@ -282,17 +338,21 @@ export async function syncToBackendApi(
                                 createdAt: doc.createdAt,
                             }),
                         },
-                        4000
+                        5000
                     );
 
                     if (!response.ok) {
+                        const errText = await response.text();
+                        console.log('[Sync] POST /api/forms failed:', response.status, errText);
                         break;
                     }
-
-                    const latest = await localDB.get(doc._id);
-                    await localDB.put({ ...latest, synced: true });
+                    await markFormSyncedLocally(doc._id);
+                    // const latest = await localDB.get(doc._id);
+                    // await localDB.put({ ...latest, synced: true });
+                    console.log('[Sync] Marked synced in PouchDB:', doc._id);
                     syncedCount++;
-                } catch {
+                } catch (err) {
+                    console.log('[Sync] POST error:', err);
                     break;
                 }
             }
@@ -347,6 +407,13 @@ export async function submitFormSmart(
                 );
 
                 if (response.ok) {
+                    // Also cache in PouchDB as synced so offline view stays up to date
+                    await saveFormLocally(cleanData, {
+                        clientId,
+                        createdAt,
+                        synced: true,
+                    });
+
                     return {
                         success: true,
                         savedTo: 'mongodb',
@@ -355,6 +422,7 @@ export async function submitFormSmart(
                             name: cleanData.name,
                             email: cleanData.email,
                             createdAt,
+                            synced: true,
                         },
                     };
                 }
@@ -372,6 +440,7 @@ export async function submitFormSmart(
                 name: cleanData.name,
                 email: cleanData.email,
                 createdAt,
+                synced: false,
             },
         };
     } catch (error) {
@@ -395,6 +464,7 @@ export async function loadFormsForDisplay(
             name: String(doc.name || ''),
             email: String(doc.email || ''),
             createdAt: String(doc.createdAt || ''),
+            synced: doc.synced === true,
         });
     }
 
@@ -404,7 +474,7 @@ export async function loadFormsForDisplay(
             const response = await fetchWithTimeout(
                 apiUrl,
                 { method: 'GET', cache: 'no-store' },
-                3500
+                5000
             );
             if (response.ok) {
                 const remoteDocs = await response.json();
@@ -412,18 +482,31 @@ export async function loadFormsForDisplay(
                     for (const item of remoteDocs) {
                         const key = String(item.clientId || item._id || '');
                         if (!key) continue;
-                        byId.set(key, {
+
+                        const existingLocal = byId.get(key);
+                        const record: StoredFormRecord = {
                             id: key,
                             name: String(item.name || ''),
                             email: String(item.email || ''),
                             createdAt: String(item.createdAt || ''),
-                        });
+                            synced: true,
+                        };
+                        byId.set(key, record);
+
+                        if (!existingLocal) {
+                            await saveFormLocally(
+                                { name: record.name, email: record.email },
+                                { clientId: key, createdAt: record.createdAt, synced: true }
+                            );
+                        } else if (!existingLocal.synced) {
+                            await markFormSyncedLocally(key);
+                        }
                     }
                 }
             }
         }
     } catch {
-        // Offline or API unreachable: return local records cleanly
+        // Offline or API unreachable: return local cached records cleanly
     }
 
     return Array.from(byId.values()).sort((a, b) =>

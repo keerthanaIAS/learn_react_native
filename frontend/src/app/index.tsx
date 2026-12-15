@@ -271,7 +271,14 @@ const categories: {
           subtitle: 'Background task demo',
           icon: 'sync-outline',
           route: '/background-task-demo',
-          color: '#2196F3',
+          color: '#7c21f3',
+        },
+        {
+          title: 'Background Task Async Demo',
+          subtitle: 'Background task demo',
+          icon: 'sync-outline',
+          route: '/background-task-with-async-demo',
+          color: '#48f321',
         },
         {
           title: 'User Registration Form',
@@ -279,7 +286,7 @@ const categories: {
           icon: 'document-text-outline',
           route: '/offline-form',
           color: '#2563EB',
-        }
+        },
       ],
     },
     {
