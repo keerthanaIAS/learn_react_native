@@ -1,14 +1,13 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  SafeAreaView,
   View,
   Text,
   StyleSheet,
   Switch,
   Alert,
 } from 'react-native';
-
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ScreenCapture from 'expo-screen-capture';
 
 export default function ScreenSecureDemo() {

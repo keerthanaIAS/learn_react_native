@@ -3,10 +3,29 @@ const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
+const mongoose = require('mongoose');
 const { Expo } = require('expo-server-sdk');
 const expo = new Expo();
 
 require('dotenv').config();
+
+// 1. Connect to MongoDB (replace with your local or MongoDB Atlas URI)
+mongoose.set('bufferCommands', false);
+
+mongoose.connection.on('error', (err) => {
+    console.error('MongoDB connection error:', err.message);
+});
+
+mongoose.connection.on('disconnected', () => {
+    console.warn('MongoDB disconnected — /api/forms will return 503 until reconnected');
+});
+
+mongoose
+    .connect('mongodb+srv://vashithag:vJ8VrjL23NzYlBGF@lp-test.q3dekzg.mongodb.net/offline-db-test', {
+        serverSelectionTimeoutMS: 5000,
+    })
+    .then(() => console.log('MongoDB connected'))
+    .catch((err) => console.error('MongoDB error:', err.message));
 
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
@@ -19,9 +38,9 @@ const app = express();
 const server = http.createServer(app);
 
 const io = new Server(server, {
-  cors: {
-    origin: '*',
-  },
+    cors: {
+        origin: '*',
+    },
 });
 
 setupWebRTC(io);
@@ -41,6 +60,16 @@ const razorpay = new Razorpay({
 
 // Temporary payment order storage
 const paymentOrders = new Map();
+
+// 2. Define MongoDB Schema (clientId prevents duplicate records on retry)
+const FormSchema = new mongoose.Schema({
+    clientId: { type: String, required: true, unique: true },
+    name: { type: String, required: true },
+    email: { type: String, default: '' },
+    createdAt: { type: String },
+});
+
+const FormModel = mongoose.model('Form', FormSchema);
 
 app.use(cors());
 app.use(express.json());
@@ -633,14 +662,77 @@ app.post('/verify-payment', async (req, res) => {
 });
 
 app.post('/send-socket-message', (req, res) => {
-  const message = req.body.message || 'Hello from server!';
+    const message = req.body.message || 'Hello from server!';
 
-  io.emit('server-message', message);
+    io.emit('server-message', message);
 
-  res.json({
-    success: true,
-    message: 'Message sent through Socket.IO',
-  });
+    res.json({
+        success: true,
+        message: 'Message sent through Socket.IO',
+    });
+});
+
+// Health check endpoint so the app can verify server + MongoDB readiness quickly
+app.get('/api/health', (_req, res) => {
+    const dbReady = mongoose.connection.readyState === 1;
+    return res.status(dbReady ? 200 : 503).json({
+        ok: dbReady,
+        dbConnected: dbReady,
+    });
+});
+
+// 3. POST API Endpoint called by online submit & syncToBackendApi()
+app.post('/api/forms', async (req, res) => {
+    try {
+        if (mongoose.connection.readyState !== 1) {
+            return res.status(503).json({
+                success: false,
+                error: 'MongoDB is currently unavailable',
+            });
+        }
+
+        const { clientId, name, email, createdAt } = req.body || {};
+        const trimmedName = typeof name === 'string' ? name.trim() : '';
+
+        if (!clientId || !trimmedName) {
+            return res.status(400).json({ error: 'clientId and name are required' });
+        }
+
+        // Upsert by clientId so retrying after a dropped connection never duplicates data
+        const savedDoc = await FormModel.findOneAndUpdate(
+            { clientId },
+            {
+                clientId,
+                name: trimmedName,
+                email: typeof email === 'string' ? email.trim() : '',
+                createdAt: createdAt || new Date().toISOString(),
+            },
+            { upsert: true, new: true }
+        );
+
+        return res.status(200).json({ success: true, data: savedDoc });
+    } catch (error) {
+        console.error('Save error:', error);
+        return res.status(500).json({ error: 'Failed to save form in MongoDB' });
+    }
+});
+
+// GET endpoint to retrieve saved records safely without crashing when DB is offline
+app.get('/api/forms', async (_req, res) => {
+    try {
+        if (mongoose.connection.readyState !== 1) {
+            return res.status(503).json({
+                success: false,
+                error: 'MongoDB is currently unavailable',
+            });
+        }
+
+        const all = await FormModel.find().sort({ _id: -1 }).lean();
+        return res.json(all);
+    } catch (error) {
+        console.error('Fetch forms error:', error);
+        return res.status(500).json({ error: 'Failed to fetch forms from MongoDB' });
+    }
 });
 
 const PORT = 3000;

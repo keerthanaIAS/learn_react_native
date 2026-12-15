@@ -14,6 +14,11 @@ import './config/reactotron';
 import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
 import * as Linking from 'expo-linking';
+import 'react-native-get-random-values';
+import { decode, encode } from 'base-64';
+if (!global.btoa) global.btoa = encode;
+if (!global.atob) global.atob = decode;
+import { FORMS_API_URL, startAutoSync } from '../db/pouchMongoSync';
 
 Sentry.init({
   dsn: 'https://382f841f341f3c09b3ec0267aed3dcfc@o4512456913715200.ingest.us.sentry.io/4512456913911808',
@@ -91,9 +96,12 @@ export default function RootLayout() {
       // Expo Router auto-navigates — no manual router.push needed
     });
 
+    const stopAutoSync = startAutoSync(FORMS_API_URL);
+
     return () => {
       subscription.remove();
       urlSub.remove();
+      stopAutoSync();
     };
   }, []);
 

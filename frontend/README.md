@@ -988,3 +988,7 @@ npx expo run:android
 npx expo run:ios
 npx expo run:ios --no-build-cache
 npx expo run:android --no-build
+
+* Redbuild Android:
+cd android && ./gradlew clean && cd ..
+npx expo run:android

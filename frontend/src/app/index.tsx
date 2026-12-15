@@ -272,6 +272,13 @@ const categories: {
           icon: 'sync-outline',
           route: '/background-task-demo',
           color: '#2196F3',
+        },
+        {
+          title: 'User Registration Form',
+          subtitle: 'Fill and submit form seamlessly',
+          icon: 'document-text-outline',
+          route: '/offline-form',
+          color: '#2563EB',
         }
       ],
     },
