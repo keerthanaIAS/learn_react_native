@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     ActivityIndicator,
+    Alert,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -11,12 +12,13 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
     checkBackendOnline,
+    deleteFormSmart,
     FORMS_API_URL,
     loadFormsForDisplay,
-    startAutoSync,
     StoredFormRecord,
     submitFormSmart,
     syncToBackendApi,
+    updateFormSmart,
 } from '../db/pouchMongoSync';
 import NetInfo from '@react-native-community/netinfo';
 
@@ -27,6 +29,7 @@ export default function OfflineFormScreen() {
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [showSuccessPage, setShowSuccessPage] = useState(false);
+    const [editingRecord, setEditingRecord] = useState<StoredFormRecord | null>(null);
 
     const [lastSubmittedRecord, setLastSubmittedRecord] =
         useState<StoredFormRecord | null>(null);
@@ -47,6 +50,49 @@ export default function OfflineFormScreen() {
         }
     }, []);
 
+    const handleStartEdit = (item: StoredFormRecord) => {
+        setEditingRecord(item);
+        setName(item.name);
+        setEmail(item.email || '');
+        setErrorMessage('');
+    };
+
+    const handleCancelEdit = () => {
+        setEditingRecord(null);
+        setName('');
+        setEmail('');
+        setErrorMessage('');
+    };
+
+    const handleDeleteRecord = (item: StoredFormRecord) => {
+        Alert.alert(
+            'Delete Form',
+            `Delete "${item.name}"? ${
+                isOnline
+                    ? 'This will remove it from MongoDB now.'
+                    : 'You are offline — it will be deleted from MongoDB when back online.'
+            }`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete',
+                    style: 'destructive',
+                    onPress: async () => {
+                        if (editingRecord?.id === item.id) {
+                            handleCancelEdit();
+                        }
+                        // Optimistically hide from UI immediately
+                        setSubmittedRecords((prev) =>
+                            prev.filter((record) => record.id !== item.id)
+                        );
+                        await deleteFormSmart(item.id, FORMS_API_URL);
+                        void refreshRecords();
+                    },
+                },
+            ]
+        );
+    };
+
     const handleSubmitForm = async () => {
         if (isSubmitting) return;
 
@@ -59,6 +105,31 @@ export default function OfflineFormScreen() {
         setIsSubmitting(true);
 
         try {
+            // EDIT MODE
+            if (editingRecord) {
+                const res = await updateFormSmart(
+                    editingRecord.id,
+                    { name: name.trim(), email: email.trim() },
+                    FORMS_API_URL
+                );
+
+                if (!mountedRef.current) return;
+
+                if (!res.success || !res.record) {
+                    setErrorMessage(res.error || 'Unable to update form.');
+                    return;
+                }
+
+                setIsOnline(res.savedTo === 'mongodb');
+                setSubmittedRecords((prev) =>
+                    prev.map((item) => (item.id === res.record!.id ? res.record! : item))
+                );
+                handleCancelEdit();
+                void refreshRecords();
+                return;
+            }
+
+            // CREATE MODE
             const result = await submitFormSmart(
                 { name: name.trim(), email: email.trim() },
                 FORMS_API_URL
@@ -71,14 +142,12 @@ export default function OfflineFormScreen() {
                 return;
             }
 
-            // Immediately reflect whether it saved online (MongoDB) or offline (PouchDB)
             setIsOnline(result.savedTo === 'mongodb');
             setLastSubmittedRecord(result.record);
             setName('');
             setEmail('');
             setShowSuccessPage(true);
 
-            // Optimistically ensure the newly saved record appears right away, then refresh
             setSubmittedRecords((prev) => {
                 const filtered = prev.filter((item) => item.id !== result.record!.id);
                 return [result.record!, ...filtered];
@@ -109,6 +178,8 @@ export default function OfflineFormScreen() {
                 await syncToBackendApi(FORMS_API_URL);
                 await refreshRecords();
                 if (mountedRef.current) setIsSyncing(false);
+            } else {
+                await refreshRecords();
             }
         };
 
@@ -187,7 +258,9 @@ export default function OfflineFormScreen() {
                 keyboardDismissMode="none"
             >
                 <View style={styles.headerRow}>
-                    <Text style={styles.title}>User Details Form</Text>
+                    <Text style={styles.title}>
+                        {editingRecord ? 'Edit User Details' : 'User Details Form'}
+                    </Text>
                     <View
                         style={[
                             styles.statusBadge,
@@ -216,7 +289,9 @@ export default function OfflineFormScreen() {
                 </View>
 
                 <Text style={styles.subtitle}>
-                    Fill in your details below and tap submit.
+                    {editingRecord
+                        ? `Editing "${editingRecord.name}" — changes sync automatically.`
+                        : 'Fill in your details below and tap submit.'}
                 </Text>
 
                 <TextInput
@@ -244,30 +319,49 @@ export default function OfflineFormScreen() {
                     <Text style={styles.errorText}>{errorMessage}</Text>
                 ) : null}
 
-                <Pressable
-                    style={[
-                        styles.primaryButton,
-                        (!name.trim() || isSubmitting) && styles.disabledButton,
-                    ]}
-                    onPress={handleSubmitForm}
-                    disabled={!name.trim() || isSubmitting}
-                >
-                    {isSubmitting ? (
-                        <View style={styles.loadingRow}>
-                            <ActivityIndicator color="#FFFFFF" />
-                            <Text style={styles.primaryButtonText}>Submitting...</Text>
-                        </View>
-                    ) : (
-                        <Text style={styles.primaryButtonText}>Submit Form</Text>
+                <View style={styles.formActionRow}>
+                    <Pressable
+                        style={[
+                            styles.primaryButton,
+                            { flex: 1 },
+                            (!name.trim() || isSubmitting) && styles.disabledButton,
+                        ]}
+                        onPress={handleSubmitForm}
+                        disabled={!name.trim() || isSubmitting}
+                    >
+                        {isSubmitting ? (
+                            <View style={styles.loadingRow}>
+                                <ActivityIndicator color="#FFFFFF" />
+                                <Text style={styles.primaryButtonText}>
+                                    {editingRecord ? 'Updating...' : 'Submitting...'}
+                                </Text>
+                            </View>
+                        ) : (
+                            <Text style={styles.primaryButtonText}>
+                                {editingRecord ? 'Save Changes' : 'Submit Form'}
+                            </Text>
+                        )}
+                    </Pressable>
+
+                    {editingRecord && (
+                        <Pressable style={styles.cancelEditBtn} onPress={handleCancelEdit}>
+                            <Text style={styles.cancelEditText}>Cancel</Text>
+                        </Pressable>
                     )}
-                </Pressable>
+                </View>
 
                 <Text style={styles.sectionHeading}>
                     Submitted Forms ({submittedRecords.length})
                 </Text>
 
                 {submittedRecords.map((item) => (
-                    <View key={item.id} style={styles.card}>
+                    <View
+                        key={item.id}
+                        style={[
+                            styles.card,
+                            editingRecord?.id === item.id && styles.editingCard,
+                        ]}
+                    >
                         <View style={styles.cardHeader}>
                             <Text style={styles.cardTitle}>
                                 {item.name}
@@ -281,15 +375,38 @@ export default function OfflineFormScreen() {
                                         : styles.syncedTag,
                                 ]}
                             >
-                                {item.synced === false ? 'Pending Sync' : 'Synced'}
+                                {item.synced === false
+                                    ? item.pendingAction === 'update'
+                                        ? 'Pending Edit'
+                                        : 'Pending Sync'
+                                    : 'Synced'}
                             </Text>
                         </View>
-                        <Text style={styles.cardMeta}>
-                            Saved
-                            {item.createdAt
-                                ? ` • ${new Date(item.createdAt).toLocaleString()}`
-                                : ''}
-                        </Text>
+
+                        <View style={styles.cardFooterRow}>
+                            <Text style={styles.cardMeta}>
+                                {item.updatedAt
+                                    ? `Updated • ${new Date(item.updatedAt).toLocaleString()}`
+                                    : item.createdAt
+                                        ? `Saved • ${new Date(item.createdAt).toLocaleString()}`
+                                        : ''}
+                            </Text>
+
+                            <View style={styles.cardActions}>
+                                <Pressable
+                                    style={styles.editBtn}
+                                    onPress={() => handleStartEdit(item)}
+                                >
+                                    <Text style={styles.editBtnText}>Edit</Text>
+                                </Pressable>
+                                <Pressable
+                                    style={styles.deleteBtn}
+                                    onPress={() => handleDeleteRecord(item)}
+                                >
+                                    <Text style={styles.deleteBtnText}>Delete</Text>
+                                </Pressable>
+                            </View>
+                        </View>
                     </View>
                 ))}
             </ScrollView>
@@ -311,6 +428,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#FFFFFF',
     },
     errorText: { color: '#DC2626', fontSize: 13, fontWeight: '500' },
+    formActionRow: { flexDirection: 'row', gap: 10 },
     primaryButton: {
         backgroundColor: '#2563EB',
         paddingVertical: 14,
@@ -318,13 +436,49 @@ const styles = StyleSheet.create({
         borderRadius: 8,
         alignItems: 'center',
     },
+    cancelEditBtn: {
+        backgroundColor: '#E5E7EB',
+        paddingVertical: 14,
+        paddingHorizontal: 16,
+        borderRadius: 8,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    cancelEditText: { color: '#374151', fontWeight: '700', fontSize: 15 },
     disabledButton: { backgroundColor: '#93C5FD' },
     loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     primaryButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
     sectionHeading: { fontSize: 16, fontWeight: '700', marginTop: 12, color: '#111827' },
     card: { backgroundColor: '#F3F4F6', padding: 12, borderRadius: 8 },
-    cardTitle: { fontWeight: '600', fontSize: 15, color: '#111827' },
-    cardMeta: { color: '#6B7280', fontSize: 12, marginTop: 4 },
+    editingCard: {
+        borderWidth: 1.5,
+        borderColor: '#2563EB',
+        backgroundColor: '#EFF6FF',
+    },
+    cardTitle: { fontWeight: '600', fontSize: 15, color: '#111827', flex: 1 },
+    cardMeta: { color: '#6B7280', fontSize: 12, flex: 1 },
+    cardFooterRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 8,
+        gap: 8,
+    },
+    cardActions: { flexDirection: 'row', gap: 8 },
+    editBtn: {
+        backgroundColor: '#DBEAFE',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 6,
+    },
+    editBtnText: { color: '#1D4ED8', fontWeight: '700', fontSize: 12 },
+    deleteBtn: {
+        backgroundColor: '#FEE2E2',
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 6,
+    },
+    deleteBtnText: { color: '#DC2626', fontWeight: '700', fontSize: 12 },
     successContainer: {
         flex: 1,
         padding: 24,

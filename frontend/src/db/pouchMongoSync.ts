@@ -4,14 +4,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import PouchDB from 'pouchdb-core';
 import Constants from 'expo-constants';
 
-// - PouchDB: Provides database functionality (insert, update, delete, find, etc.).
-// - Adapter: Connects PouchDB to the storage system.
-// - Actual storage: Where the data is physically saved.
-
-// Think of it this way:
-// --------------------
-// PouchDB is the database engine. AsyncStorage is one possible storage mechanism. A compatible adapter connects them.
-
 // Self-contained PouchDB adapter backed directly by @react-native-async-storage/async-storage
 // Avoids levelup/assert Node crashes and pouchdb-adapter-asyncstorage multiGet bugs
 function ReactNativeAsyncStorageAdapter(this: any, opts: any, callback: any) {
@@ -182,7 +174,6 @@ PouchDB.plugin(function (Pouch: any) {
 });
 
 function getApiBaseUrl(): string {
-    // Automatically extracts your Mac's current Wi-Fi IP from Expo (e.g., "10.55.66.131:8081" -> "10.55.66.131")
     const hostUri =
         Constants.expoConfig?.hostUri ||
         (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
@@ -193,7 +184,6 @@ function getApiBaseUrl(): string {
         return `http://${lanIp}:3000/api/forms`;
     }
 
-    // Fallback for emulators/simulators if hostUri isn't present
     return Platform.OS === 'android'
         ? 'http://10.0.2.2:3000/api/forms'
         : 'http://localhost:3000/api/forms';
@@ -206,6 +196,8 @@ export const localDB = new PouchDB('forms_db', {
     adapter: 'rn-asyncstorage',
 });
 
+export type PendingAction = 'create' | 'update' | 'delete' | null;
+
 export type FormPayload = {
     name: string;
     email: string;
@@ -216,7 +208,10 @@ export type StoredFormRecord = {
     name: string;
     email: string;
     createdAt: string;
+    updatedAt?: string;
     synced: boolean;
+    pendingAction?: PendingAction;
+    deleted?: boolean;
 };
 
 export type SubmitFormResult = {
@@ -268,6 +263,8 @@ export async function markFormSyncedLocally(id: string) {
                 {
                     ...doc,
                     synced: true,
+                    pendingAction: null,
+                    deleted: false,
                 },
             ],
             { new_edits: false } as any
@@ -277,15 +274,31 @@ export async function markFormSyncedLocally(id: string) {
     }
 }
 
+export async function removeFormLocally(id: string) {
+    try {
+        const res = await localDB.allDocs({ include_docs: true });
+        const row = res.rows.find((r) => r.id === id);
+        const doc = row?.doc as any;
+        if (!doc) return;
+
+        await localDB.bulkDocs(
+            [
+                {
+                    ...doc,
+                    _deleted: true,
+                },
+            ],
+            { new_edits: false } as any
+        );
+    } catch (err) {
+        console.log('[Sync] Failed to remove locally:', err);
+    }
+}
+
 export async function checkBackendOnline(
     apiUrl: string = FORMS_API_URL
 ): Promise<boolean> {
     try {
-        // const netState = await NetInfo.fetch();
-        // if (!netState.isConnected) {
-        //     return false;
-        // }
-
         const response = await fetchWithTimeout(
             getHealthUrl(apiUrl),
             { method: 'GET', cache: 'no-store' },
@@ -300,19 +313,38 @@ export async function checkBackendOnline(
 
 export async function saveFormLocally(
     formData: FormPayload,
-    meta?: { clientId?: string; createdAt?: string; synced?: boolean }
+    meta?: {
+        clientId?: string;
+        createdAt?: string;
+        updatedAt?: string;
+        synced?: boolean;
+        pendingAction?: PendingAction;
+        deleted?: boolean;
+    }
 ) {
     const _id = meta?.clientId || generateClientId();
     const createdAt = meta?.createdAt || new Date().toISOString();
     const synced = meta?.synced ?? false;
 
-    return await localDB.put({
-        _id,
-        name: formData.name,
-        email: formData.email,
-        synced,
-        createdAt,
-    });
+    const existingRes = await localDB.allDocs({ include_docs: true });
+    const existingDoc = existingRes.rows.find((r) => r.id === _id)?.doc as any;
+
+    return await localDB.bulkDocs(
+        [
+            {
+                ...(existingDoc || {}),
+                _id,
+                name: formData.name,
+                email: formData.email,
+                synced,
+                createdAt: existingDoc?.createdAt || createdAt,
+                updatedAt: meta?.updatedAt || existingDoc?.updatedAt,
+                pendingAction: meta?.pendingAction ?? (synced ? null : 'create'),
+                deleted: meta?.deleted ?? false,
+            },
+        ],
+        { new_edits: false } as any
+    );
 }
 
 export async function getAllLocalForms() {
@@ -351,6 +383,53 @@ export async function syncToBackendApi(
             let syncedCount = 0;
             for (const doc of pending) {
                 try {
+                    // 1. Sync Tombstone Delete -> DELETE /api/forms/:clientId
+                    if (doc.deleted || doc.pendingAction === 'delete') {
+                        const delRes = await fetchWithTimeout(
+                            `${apiUrl}/${encodeURIComponent(doc._id)}`,
+                            { method: 'DELETE' },
+                            5000
+                        );
+
+                        if (!delRes.ok) {
+                            console.log('[Sync] DELETE failed:', delRes.status);
+                            break;
+                        }
+
+                        await removeFormLocally(doc._id);
+                        console.log('[Sync] Deleted on server & purged tombstone:', doc._id);
+                        syncedCount++;
+                        continue;
+                    }
+
+                    // 2. Sync Offline Edit -> PUT /api/forms/:clientId
+                    if (doc.pendingAction === 'update') {
+                        const putRes = await fetchWithTimeout(
+                            `${apiUrl}/${encodeURIComponent(doc._id)}`,
+                            {
+                                method: 'PUT',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    name: doc.name,
+                                    email: doc.email,
+                                    updatedAt: doc.updatedAt || new Date().toISOString(),
+                                }),
+                            },
+                            5000
+                        );
+
+                        if (!putRes.ok) {
+                            console.log('[Sync] PUT failed:', putRes.status);
+                            break;
+                        }
+
+                        await markFormSyncedLocally(doc._id);
+                        console.log('[Sync] Synced offline edit in PouchDB:', doc._id);
+                        syncedCount++;
+                        continue;
+                    }
+
+                    // 3. Sync Offline Create -> POST /api/forms
                     const response = await fetchWithTimeout(
                         apiUrl,
                         {
@@ -371,13 +450,12 @@ export async function syncToBackendApi(
                         console.log('[Sync] POST /api/forms failed:', response.status, errText);
                         break;
                     }
+
                     await markFormSyncedLocally(doc._id);
-                    // const latest = await localDB.get(doc._id);
-                    // await localDB.put({ ...latest, synced: true });
                     console.log('[Sync] Marked synced in PouchDB:', doc._id);
                     syncedCount++;
                 } catch (err) {
-                    console.log('[Sync] POST error:', err);
+                    console.log('[Sync] Sync error:', err);
                     break;
                 }
             }
@@ -432,11 +510,11 @@ export async function submitFormSmart(
                 );
 
                 if (response.ok) {
-                    // Also cache in PouchDB as synced so offline view stays up to date
                     await saveFormLocally(cleanData, {
                         clientId,
                         createdAt,
                         synced: true,
+                        pendingAction: null,
                     });
 
                     return {
@@ -448,6 +526,7 @@ export async function submitFormSmart(
                             email: cleanData.email,
                             createdAt,
                             synced: true,
+                            pendingAction: null,
                         },
                     };
                 }
@@ -456,7 +535,13 @@ export async function submitFormSmart(
             }
         }
 
-        await saveFormLocally(cleanData, { clientId, createdAt, synced: false });
+        await saveFormLocally(cleanData, {
+            clientId,
+            createdAt,
+            synced: false,
+            pendingAction: 'create',
+        });
+
         return {
             success: true,
             savedTo: 'pouchdb',
@@ -466,6 +551,7 @@ export async function submitFormSmart(
                 email: cleanData.email,
                 createdAt,
                 synced: false,
+                pendingAction: 'create',
             },
         };
     } catch (error) {
@@ -476,20 +562,184 @@ export async function submitFormSmart(
     }
 }
 
+export async function updateFormSmart(
+    id: string,
+    formData: FormPayload,
+    apiUrl: string = FORMS_API_URL
+): Promise<SubmitFormResult> {
+    const cleanData: FormPayload = {
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+    };
+
+    if (!cleanData.name) {
+        return { success: false, error: 'Please enter your name.' };
+    }
+
+    const updatedAt = new Date().toISOString();
+    const allLocal = await getAllLocalForms();
+    const existing = allLocal.find((d) => d._id === id);
+    const createdAt = existing?.createdAt || updatedAt;
+
+    try {
+        const online = await checkBackendOnline(apiUrl);
+
+        if (online) {
+            try {
+                const response = await fetchWithTimeout(
+                    `${apiUrl}/${encodeURIComponent(id)}`,
+                    {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            name: cleanData.name,
+                            email: cleanData.email,
+                            updatedAt,
+                        }),
+                    },
+                    4000
+                );
+
+                if (response.ok) {
+                    await saveFormLocally(cleanData, {
+                        clientId: id,
+                        createdAt,
+                        updatedAt,
+                        synced: true,
+                        pendingAction: null,
+                        deleted: false,
+                    });
+
+                    return {
+                        success: true,
+                        savedTo: 'mongodb',
+                        record: {
+                            id,
+                            name: cleanData.name,
+                            email: cleanData.email,
+                            createdAt,
+                            updatedAt,
+                            synced: true,
+                            pendingAction: null,
+                        },
+                    };
+                }
+            } catch {
+                // Fall through to offline edit save
+            }
+        }
+
+        // Preserve 'create' if it has never reached MongoDB yet; otherwise mark 'update'
+        const nextAction: PendingAction =
+            existing?.pendingAction === 'create' && existing?.synced === false
+                ? 'create'
+                : 'update';
+
+        await saveFormLocally(cleanData, {
+            clientId: id,
+            createdAt,
+            updatedAt,
+            synced: false,
+            pendingAction: nextAction,
+            deleted: false,
+        });
+
+        return {
+            success: true,
+            savedTo: 'pouchdb',
+            record: {
+                id,
+                name: cleanData.name,
+                email: cleanData.email,
+                createdAt,
+                updatedAt,
+                synced: false,
+                pendingAction: nextAction,
+            },
+        };
+    } catch (error) {
+        return {
+            success: false,
+            error: error instanceof Error ? error.message : 'Unable to update form.',
+        };
+    }
+}
+
+export async function deleteFormSmart(
+    id: string,
+    apiUrl: string = FORMS_API_URL
+): Promise<{ success: boolean; deletedOnline: boolean }> {
+    const allLocal = await getAllLocalForms();
+    const existing = allLocal.find((d) => d._id === id);
+
+    // If created offline and never synced to MongoDB yet, remove immediately
+    if (existing?.pendingAction === 'create' && existing?.synced === false) {
+        await removeFormLocally(id);
+        return { success: true, deletedOnline: false };
+    }
+
+    const online = await checkBackendOnline(apiUrl);
+    if (online) {
+        try {
+            const response = await fetchWithTimeout(
+                `${apiUrl}/${encodeURIComponent(id)}`,
+                { method: 'DELETE' },
+                4000
+            );
+
+            if (response.ok) {
+                await removeFormLocally(id);
+                return { success: true, deletedOnline: true };
+            }
+        } catch {
+            // Fall through to tombstone if network fails mid-flight
+        }
+    }
+
+    // Save soft-delete tombstone locally so UI hides it now & sync deletes from MongoDB later
+    await saveFormLocally(
+        {
+            name: existing?.name || '',
+            email: existing?.email || '',
+        },
+        {
+            clientId: id,
+            createdAt: existing?.createdAt || new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            synced: false,
+            pendingAction: 'delete',
+            deleted: true,
+        }
+    );
+
+    return { success: true, deletedOnline: false };
+}
+
 export async function loadFormsForDisplay(
     apiUrl: string = FORMS_API_URL
 ): Promise<StoredFormRecord[]> {
     const localDocs = await getAllLocalForms();
     const byId = new Map<string, StoredFormRecord>();
+    const tombstonedIds = new Set<string>();
 
     for (const doc of localDocs) {
         if (!doc?._id) continue;
-        byId.set(String(doc._id), {
-            id: String(doc._id),
+        const key = String(doc._id);
+
+        if (doc.deleted || doc.pendingAction === 'delete') {
+            tombstonedIds.add(key);
+            continue;
+        }
+
+        byId.set(key, {
+            id: key,
             name: String(doc.name || ''),
             email: String(doc.email || ''),
             createdAt: String(doc.createdAt || ''),
+            updatedAt: doc.updatedAt ? String(doc.updatedAt) : undefined,
             synced: doc.synced === true,
+            pendingAction: doc.pendingAction || null,
+            deleted: false,
         });
     }
 
@@ -506,25 +756,37 @@ export async function loadFormsForDisplay(
                 if (Array.isArray(remoteDocs)) {
                     for (const item of remoteDocs) {
                         const key = String(item.clientId || item._id || '');
-                        if (!key) continue;
+                        if (!key || tombstonedIds.has(key)) continue;
 
                         const existingLocal = byId.get(key);
+                        // Don't overwrite local record if it has an unsynced offline edit
+                        if (existingLocal && !existingLocal.synced) {
+                            continue;
+                        }
+
                         const record: StoredFormRecord = {
                             id: key,
                             name: String(item.name || ''),
                             email: String(item.email || ''),
                             createdAt: String(item.createdAt || ''),
+                            updatedAt: item.updatedAt ? String(item.updatedAt) : undefined,
                             synced: true,
+                            pendingAction: null,
+                            deleted: false,
                         };
                         byId.set(key, record);
 
                         if (!existingLocal) {
                             await saveFormLocally(
                                 { name: record.name, email: record.email },
-                                { clientId: key, createdAt: record.createdAt, synced: true }
+                                {
+                                    clientId: key,
+                                    createdAt: record.createdAt,
+                                    updatedAt: record.updatedAt,
+                                    synced: true,
+                                    pendingAction: null,
+                                }
                             );
-                        } else if (!existingLocal.synced) {
-                            await markFormSyncedLocally(key);
                         }
                     }
                 }

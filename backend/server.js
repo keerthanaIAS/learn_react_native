@@ -735,6 +735,47 @@ app.get('/api/forms', async (_req, res) => {
     }
 });
 
+// UPDATE an existing form record by clientId (or Mongo _id)
+app.put('/api/forms/:clientId', async (req, res) => {
+    try {
+        const { clientId } = req.params;
+        const { name, email, updatedAt } = req.body;
+
+        if (!name || !String(name).trim()) {
+            return res.status(400).json({ message: 'Name is required' });
+        }
+
+        const updated = await FormModel.findOneAndUpdate(
+            { clientId },
+            {
+                $set: {
+                    name: String(name).trim(),
+                    email: email ? String(email).trim() : '',
+                    updatedAt: updatedAt || new Date().toISOString(),
+                },
+            },
+            { new: true, upsert: true }
+        );
+
+        return res.json({ success: true, record: updated });
+    } catch (err) {
+        console.error('PUT /api/forms error:', err);
+        return res.status(500).json({ message: 'Failed to update form' });
+    }
+});
+
+// DELETE a form record by clientId (idempotent: succeeds even if already deleted)
+app.delete('/api/forms/:clientId', async (req, res) => {
+    try {
+        const { clientId } = req.params;
+        await FormModel.findOneAndDelete({ clientId });
+        return res.json({ success: true, deletedClientId: clientId });
+    } catch (err) {
+        console.error('DELETE /api/forms error:', err);
+        return res.status(500).json({ message: 'Failed to delete form' });
+    }
+});
+
 const PORT = 3000;
 
 server.listen(PORT, '0.0.0.0', () => {
