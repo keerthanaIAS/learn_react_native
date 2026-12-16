@@ -12,7 +12,10 @@
       "bundleIdentifier": "com.anonymous.frontend",
       "infoPlist": {
         "NSCameraUsageDescription": "Camera access is required for WebRTC video calls.",
-        "NSMicrophoneUsageDescription": "Microphone access is required for WebRTC audio calls."
+        "NSMicrophoneUsageDescription": "Microphone access is required for WebRTC audio calls.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
       },
       "bitcode": false
     },

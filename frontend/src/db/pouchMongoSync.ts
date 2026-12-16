@@ -2,6 +2,15 @@ import NetInfo from '@react-native-community/netinfo';
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PouchDB from 'pouchdb-core';
+import Constants from 'expo-constants';
+
+// - PouchDB: Provides database functionality (insert, update, delete, find, etc.).
+// - Adapter: Connects PouchDB to the storage system.
+// - Actual storage: Where the data is physically saved.
+
+// Think of it this way:
+// --------------------
+// PouchDB is the database engine. AsyncStorage is one possible storage mechanism. A compatible adapter connects them.
 
 // Self-contained PouchDB adapter backed directly by @react-native-async-storage/async-storage
 // Avoids levelup/assert Node crashes and pouchdb-adapter-asyncstorage multiGet bugs
@@ -172,10 +181,26 @@ PouchDB.plugin(function (Pouch: any) {
     Pouch.adapter('rn-asyncstorage', ReactNativeAsyncStorageAdapter, true);
 });
 
-export const FORMS_API_URL =
-    Platform.OS === 'android'
+function getApiBaseUrl(): string {
+    // Automatically extracts your Mac's current Wi-Fi IP from Expo (e.g., "10.55.66.131:8081" -> "10.55.66.131")
+    const hostUri =
+        Constants.expoConfig?.hostUri ||
+        (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
+        (Constants as any).manifest?.debuggerHost;
+
+    if (hostUri) {
+        const lanIp = hostUri.split(':')[0];
+        return `http://${lanIp}:3000/api/forms`;
+    }
+
+    // Fallback for emulators/simulators if hostUri isn't present
+    return Platform.OS === 'android'
         ? 'http://10.0.2.2:3000/api/forms'
         : 'http://localhost:3000/api/forms';
+}
+
+export const FORMS_API_URL = getApiBaseUrl();
+console.log('[Sync] Using FORMS_API_URL:', FORMS_API_URL);
 
 export const localDB = new PouchDB('forms_db', {
     adapter: 'rn-asyncstorage',
@@ -256,10 +281,10 @@ export async function checkBackendOnline(
     apiUrl: string = FORMS_API_URL
 ): Promise<boolean> {
     try {
-        const netState = await NetInfo.fetch();
-        if (!netState.isConnected) {
-            return false;
-        }
+        // const netState = await NetInfo.fetch();
+        // if (!netState.isConnected) {
+        //     return false;
+        // }
 
         const response = await fetchWithTimeout(
             getHealthUrl(apiUrl),
@@ -268,7 +293,7 @@ export async function checkBackendOnline(
         );
         return response.ok;
     } catch (err) {
-        console.log('[Sync] Health check failed:', err);
+        console.log('[Sync] Health check failed for', getHealthUrl(apiUrl), err);
         return false;
     }
 }
