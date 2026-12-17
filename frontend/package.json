@@ -11,6 +11,7 @@
     "@react-navigation/drawer": "^7.14.5",
     "@react-navigation/native": "^7.5.2",
     "@sentry/react-native": "~8.28.0",
+    "@shopify/flash-list": "~2.3.2",
     "axios": "^1.21.1",
     "base-64": "^1.0.0",
     "docx": "^9.16.2",

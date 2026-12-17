@@ -72,6 +72,20 @@ const categories: {
           route: '/students/add',
           color: '#4CAF50',
         },
+        {
+          title: 'FlashList Demo',
+          subtitle: 'Render 10,000 students',
+          icon: 'flash-outline',
+          route: '/flashlist-demo',
+          color: '#FF9800',
+        },
+        {
+          title: 'List Performance Demo',
+          subtitle: 'Compare FlatList vs FlashList',
+          icon: 'speedometer-outline',
+          route: '/list-performance-F&F-demo',
+          color: '#9C27B0',
+        }
       ],
     },
     {
