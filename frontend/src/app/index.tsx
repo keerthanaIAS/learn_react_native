@@ -85,6 +85,13 @@ const categories: {
           icon: 'speedometer-outline',
           route: '/list-performance-F&F-demo',
           color: '#9C27B0',
+        },
+        {
+          title: 'Secure Storage Demo',
+          subtitle: 'Store sensitive data securely',
+          icon: 'lock-closed-outline',
+          route: '/security-storage-demo',
+          color: '#E91E63',
         }
       ],
     },
