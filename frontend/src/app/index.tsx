@@ -92,6 +92,13 @@ const categories: {
           icon: 'lock-closed-outline',
           route: '/security-storage-demo',
           color: '#E91E63',
+        },
+        {
+          title: 'Custom FlashList Demo',
+          subtitle: 'Custom FlashList implementation',
+          icon: 'flash-outline',
+          route: '/custom-flashlist-demo',
+          color: '#5eff00',
         }
       ],
     },
