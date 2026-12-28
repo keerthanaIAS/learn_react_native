@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",
     "@expo/ui": "~58.1.1",
@@ -10,6 +10,7 @@
     "@react-native-community/netinfo": "12.0.1",
     "@react-navigation/drawer": "^7.14.5",
     "@react-navigation/native": "^7.5.2",
+    "@rntp/player": "^5.14.0",
     "@sentry/react-native": "~8.28.0",
     "@shopify/flash-list": "~2.3.2",
     "axios": "^1.21.1",
@@ -85,7 +86,6 @@
     "@types/react": "~19.3.0",
     "@types/react-native-fs": "^2.8.3",
     "@types/react-native-razorpay": "^2.2.6",
-    "patch-package": "^8.0.1",
     "reactotron-react-native": "^5.3.1",
     "typescript": "~6.0.3"
   },
@@ -95,8 +95,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint",
-    "postinstall": "patch-package"
+    "lint": "expo lint"
   },
   "private": true
 }

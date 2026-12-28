@@ -315,6 +315,13 @@ const categories: {
           route: '/offline-form',
           color: '#2563EB',
         },
+        {
+          title: 'Audio Player Demo',
+          subtitle: 'Play audio with controls',
+          icon: 'musical-notes-outline',
+          route: '/audio-player-demo',
+          color: '#FF5722',
+        }
       ],
     },
     {
