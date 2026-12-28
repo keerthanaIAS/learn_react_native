@@ -321,6 +321,20 @@ const categories: {
           icon: 'musical-notes-outline',
           route: '/audio-player-demo',
           color: '#FF5722',
+        },
+        {
+          title: 'Memory Leak Detection',
+          subtitle: 'Detect memory leaks in components',
+          icon: 'alert-circle-outline',
+          route: '/memory-leak',
+          color: '#E53935',
+        },
+        {
+          title: 'JS Thread vs UI Thread',
+          subtitle: 'Compare JS and UI thread performance',
+          icon: 'speedometer-outline',
+          route: '/thread-performance',
+          color: '#9C27B0',
         }
       ],
     },
