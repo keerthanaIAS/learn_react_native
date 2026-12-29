@@ -1,0 +1,17 @@
+
+{
+  "expo": {
+    "name": "MonitorDashboard",
+    "slug": "monitordashboard",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "monitordashboard",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.keerthanakarupusamy02.MonitorDashboard"
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}
