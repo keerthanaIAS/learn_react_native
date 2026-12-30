@@ -469,3 +469,136 @@ storePassword=MyAppSecure@2026
 keyAlias=my-alias
 keyPassword=MyAppSecure@2026
 
+###### Second Keystore created and using that certificate the installation failed with the new then try to install with the original certificate created for the app, installation success
+
+keerthana@Mac-2073 MonitorDashboard % cd android 
+keerthana@Mac-2073 android % ls -lh app/build/outputs/apk/release/app-release.apk
+-rw-r--r--@ 1 keerthana  staff   106M Dec 29 16:59 app/build/outputs/apk/release/app-release.apk
+keerthana@Mac-2073 android % adb install -r app/build/outputs/apk/release/app-release.apk
+Performing Streamed Install
+Success
+keerthana@Mac-2073 android % keytool -genkeypair \
+-storetype PKCS12 \
+-keystore /tmp/other-key.jks \
+-alias other-key \
+-keyalg RSA \
+-keysize 2048 \
+-validity 100 \
+-storepass test1234 \
+-keypass test1234 \
+-dname "CN=Other"
+Generating 2,048 bit RSA key pair and self-signed certificate (SHA384withRSA) with a validity of 100 days
+        for: CN=Other
+keerthana@Mac-2073 android % cp app/build/outputs/apk/release/app-release.apk /tmp/original.apk
+keerthana@Mac-2073 android % cp /tmp/original.apk /tmp/other-unsigned.apk
+keerthana@Mac-2073 android % APKSIGNER="$HOME/Library/Android/sdk/build-tools/36.0.0/apksigner"
+keerthana@Mac-2073 android % "$APKSIGNER" sign \
+--ks /tmp/other-key.jks \
+--ks-pass pass:test1234 \
+--key-pass pass:test1234 \
+--out /tmp/other-signed.apk \
+/tmp/other-unsigned.apk
+keerthana@Mac-2073 android % "$APKSIGNER" verify --verbose --print-certs /tmp/other-signed.apk
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Other
+Signer #1 certificate SHA-256 digest: e995f523d2fb77e55f387d759d26b21c2e5461acde8857111e0b57f1495423c1
+Signer #1 certificate SHA-1 digest: 2348b517b5c072d707f9980fdf8b10aef7c6c47e
+Signer #1 certificate MD5 digest: b9ad9c127f318acf4f1a2a252ae2ae65
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: 0b0a8b3a8b8a9cf93b5f4223d800ef76b7edf395344d6ee2c016386dfb6237fc
+Signer #1 public key SHA-1 digest: ac6793b536e58e32c155cb7067dec5ab6046311d
+Signer #1 public key MD5 digest: 7106ba0762724a2d7b8b413308fe6814
+keerthana@Mac-2073 android % "$APKSIGNER" verify --print-certs /tmp/original.apk
+Signer #1 certificate DN: CN=Student App, OU=Mobile Development, O=POC Project, L=Shenkottai, ST=Tamil Nadu, C=IN
+Signer #1 certificate SHA-256 digest: 2be16759099b2028ba6712ca02b6381f2c8d0dbfa9839a028fe1f01c41be78b1
+Signer #1 certificate SHA-1 digest: b9e761f415daf7f29712c4e75823010c0ce28604
+Signer #1 certificate MD5 digest: 18d555a07221566a7f5afe2af74628c4
+keerthana@Mac-2073 android % adb install -r /tmp/other-signed.apk
+Performing Incremental Install
+Serving...
+Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package com.monitordashboard signatures do not match newer version; ignoring!]
+Performing Streamed Install
+adb: failed to install /tmp/other-signed.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package com.monitordashboard signatures do not match newer version; ignoring!]
+
+keerthana@Mac-2073 android % adb uninstall com.monitordashboard
+Success
+keerthana@Mac-2073 android % adb install /tmp/other-signed.apk
+Performing Incremental Install
+Serving...
+All files should be loaded. Notifying the device.
+Success
+Install command complete in 1523 ms
+keerthana@Mac-2073 android % 
+
+ **Results**
+
+| Test                                   | Result                 | What it proves                                          |
+| -------------------------------------- | ---------------------- | ------------------------------------------------------- |
+| Install original APK                   | Success                | Original signed APK installs                            |
+| Create second keystore                 | Success                | Generated a different private key and certificate       |
+| Sign copied APK with new key           | Success                | Same app can have a different signing identity          |
+| Verify new APK signature               | `Verifies`             | New APK has a valid signature                           |
+| Compare SHA-256 certificates           | Different fingerprints | Original and new APK use different signing certificates |
+| Install new APK as update              | Failed                 | Android rejects mismatched signing identity             |
+| Uninstall original and install new APK | Success                | New APK is installable as a fresh app                   |
+
+**Important fingerprint comparison**
+
+**Original APK:**
+
+```plaintext
+2be16759099b2028ba6712ca02b6381f2c8d0dbfa9839a028fe1f01c41be78b1
+```
+
+**New APK:**
+
+```plaintext
+e995f523d2fb77e55f387d759d26b21c2e5461acde8857111e0b57f1495423c1
+```
+
+They are different, confirming different signing certificates.
+
+**Why Android rejected the update**
+
+```plaintext
+INSTALL_FAILED_UPDATE_INCOMPATIBLE:
+Existing package com.monitordashboard signatures do not match newer version
+```
+
+Android detected that the installed app was signed with your original release key, while the new APK was signed with another key.
+
+After uninstalling the original app, the new APK installed successfully because it was treated as a fresh installation.
+
+------
+
+keerthana@Mac-2073 android % adb -s emulator-5554 install -r /tmp/other-signed.apk
+Performing Incremental Install
+Serving...
+All files should be loaded. Notifying the device.
+Success
+Install command complete in 2680 ms
+keerthana@Mac-2073 android % adb -s emulator-5554 uninstall com.monitordashboard
+Success
+keerthana@Mac-2073 android % adb -s emulator-5554 install app/build/outputs/apk/release/app-release.apk
+Performing Streamed Install
+Success
+
+
+###### **To test the apk in emulator after this command the file will be download in apk if open and update the original will update the duplicate will fail**
+
+keerthana@Mac-2073 android % adb -s emulator-5554 push app/build/outputs/apk/release/app-release.apk /sdcard/Download/original.apk
+app/build/outputs/apk/release/app-release.apk: 1 file pushed, 0 skipped. 130.3 MB/s (111503676 bytes in 0.816s)
+keerthana@Mac-2073 android % adb -s emulator-5554 push /tmp/other-signed.apk /sdcard/Download/other-signed.apk
+/tmp/other-signed.apk: 1 file pushed, 0 skipped. 295.5 MB/s (111596239 bytes in 0.360s)
+keerthana@Mac-2073 android % 
+
+- Original APK: Installs or updates successfully because it uses your original signing certificate. The white screen is likely your app's own UI/runtime issue, unrelated to signing.
+- Different-key APK: Android rejects the update because its certificate doesn't match the installed app. The existing app remains installed.
